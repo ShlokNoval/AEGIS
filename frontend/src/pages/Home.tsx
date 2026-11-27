@@ -5,7 +5,7 @@ const stats = [
   { value: '5', label: 'Specialized AI Agents' },
   { value: '3-Tier', label: 'Source Trust Architecture' },
   { value: 'Real-Time', label: 'Intelligence Synthesis' },
-  { value: '82%+', label: 'Avg. Confidence Score' },
+  { value: 'Hybrid', label: 'Vector + GraphRAG Engine' },
 ]
 
 const capabilities = [

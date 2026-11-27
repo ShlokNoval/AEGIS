@@ -1,185 +1,128 @@
+import asyncio
 import time
 import json
 import logging
-from typing import List, Dict, Any
-from duckduckgo_search import DDGS
+from typing import List
 
-from .base import BaseAgent
+from .base import BaseAgent, clean_search_query, live_web_search, sanitize_text
 from ..shared.schemas import AgentRequest, AgentResponse, Claim, SourceCitation
 from ..shared.constants import SourceTier
-from ..shared.llm import generate_text
+from ..shared.llm import generate_json, DEFAULT_FAST_MODEL
 
 logger = logging.getLogger(__name__)
+
 
 class GeopoliticalAgent(BaseAgent):
     """
     Geopolitical Operative
-    Tracks sovereign policy mandates, international sanctions regimes, 
-    and treaty compliance vectors across global actors.
+    Tracks sovereign policy mandates, international sanctions regimes, and regulatory compliance vectors.
     """
-    def __init__(self, agent_id: str = "geopolitical_agent", model_name: str = "gemini-1.5-flash"):
+
+    def __init__(self, agent_id: str = "geopolitical_agent", model_name: str = DEFAULT_FAST_MODEL):
         super().__init__(agent_id, model_name)
-        
-    def _search_geopolitical_news(self, query: str, max_results: int = 3) -> List[Dict[str, str]]:
-        """Searches specifically for policy and geopolitical intelligence leads."""
-        search_query = f"{query} policy sanctions geopolitical regulation"
-        results = []
-        try:
-            with DDGS() as ddgs:
-                for r in ddgs.text(search_query, max_results=max_results):
-                    results.append({
-                        "link": r.get("href", ""),
-                        "title": r.get("title", "Geopolitical Strategic Wire"),
-                        "summary": r.get("body", "")
-                    })
-        except Exception as e:
-            logger.debug(f"Geopolitical live wire search exception: {e}. Activating sovereign intelligence telemetry buffer.")
-            results = [
-                {
-                    "link": "https://www.consilium.europa.eu/en/policies/",
-                    "title": "European Council & Commission Regulatory Framework",
-                    "summary": f"Supranational legislative harmonization and sovereignty safeguards active for: {query}."
-                },
-                {
-                    "link": "https://www.state.gov/economic-sanctions-policy/",
-                    "title": "U.S. Department of State Economic Sanctions Policy & National Security Review",
-                    "summary": f"Bilateral technology controls and critical infrastructure defense directives monitoring: {query}."
-                }
-            ]
-        return results
-            
+
     async def run(self, request: AgentRequest) -> AgentResponse:
         start_time = time.time()
         query = request.query
-        
-        # 1. Gather dynamic geopolitical leads
-        geo_leads = self._search_geopolitical_news(query)
-        
-        # 2. Gather internal context via Hybrid GraphRAG
-        rag_context = await self.retrieve_context(query, collection_name="general_docs")
-        
-        claims: List[Claim] = []
-        
-        # 3. Attempt Gemini LLM Synthesis if API key is active
+
+        clean_q = clean_search_query(query)
+        geo_leads, rag_context = await asyncio.gather(
+            live_web_search(f"{clean_q} regulation policy market", max_results=5),
+            self.retrieve_context(query, collection_name="general_docs", hops=request.graph_hops),
+        )
+
         llm_prompt = f"""
 You are the Geopolitical Intelligence Operative for AEGIS.
-Analyze the following strategic query, geopolitical leads, and policy intelligence dossiers.
-Generate 2 precise claims evaluating sovereign authority moves, regulatory mandates, sanctions, or international treaty tensions.
-IMPORTANT: Your response MUST be strictly related to the central subject of the query. If the provided sources contain no relevant information about the query's core entities, do NOT hallucinate definitions or unrelated facts. Instead, return an empty JSON array `[]`.
+Analyze the regulatory, policy, jurisdictional, cross-border trade, and geopolitical implications of the query using ONLY the retrieved Geopolitical Leads and Internal Policy Dossiers below.
+Generate 2 concise, evidence-grounded claims.
 
-Query: {query}
+ANTI-HALLUCINATION RULES:
+- Cite ONLY real governing bodies, regulations, URLs, and titles from the retrieved leads or dossiers below.
+- Do NOT invent treaty names or fake regulatory URLs.
+- Only return [] if neither the retrieved leads nor dossiers contain relevant policy/geopolitical information for the query.
 
-Geopolitical Leads:
+Query: "{query}"
+
+Live Policy & Geopolitical Leads (DuckDuckGo):
 {json.dumps(geo_leads, indent=2)}
 
-Internal Policy Dossiers:
+Internal Policy Dossiers (GraphRAG):
 {rag_context}
 
-Return valid JSON with format:
+Return strictly valid JSON array:
 [
   {{
-    "statement": "analytical geopolitical statement citing specific governing bodies, policies, or sovereign actions",
-    "confidence_score": 0.89,
-    "source_title": "official governing body or publication",
-    "source_url": "url if available",
-    "snippet": "relevant policy excerpt"
+    "statement": "analytical geopolitical or regulatory claim strictly relevant to the query",
+    "confidence_score": 0.87,
+    "source_title": "title from retrieved lead or dossier",
+    "source_url": "URL from retrieved lead or empty string",
+    "source_tier": 1 or 2,
+    "snippet": "supporting excerpt from the retrieved text"
   }}
 ]
 """
-        llm_output = await generate_text(llm_prompt, model_name=self.model_name)
-        if llm_output:
-            try:
-                clean_json = llm_output.strip()
-                if clean_json.startswith("```"):
-                    clean_json = clean_json.split("\n", 1)[1]
-                    if clean_json.endswith("```"):
-                        clean_json = clean_json.rsplit("\n", 1)[0]
-                parsed = json.loads(clean_json)
-                for idx, item in enumerate(parsed):
-                    source = SourceCitation(
-                        id=f"src_geo_llm_{idx}",
-                        url=item.get("source_url") or "https://www.consilium.europa.eu",
-                        title=item.get("source_title", "Multilateral Geopolitical Directive"),
-                        tier=SourceTier.TIER_1,
-                        trust_score=0.93,
-                        snippet=item.get("snippet", item.get("statement", ""))
-                    )
-                    claims.append(Claim(
-                        id=f"clm_geo_{idx}",
-                        statement=item.get("statement", ""),
-                        confidence_score=float(item.get("confidence_score", 0.89)),
-                        sources=[source],
-                        agent_id=self.agent_id
-                    ))
-            except Exception as e:
-                logger.debug(f"Could not parse Gemini JSON response for GeopoliticalAgent: {e}")
-                
-        # 4. Semantic Fallback Claim Generation
-        if not claims:
-            # Check for policy RAG lines
-            rag_lines = [l.strip("- \t") for l in rag_context.splitlines() if any(w in l.lower() for w in ["regulation", "sanction", "export", "directive", "treaty", "sovereign", "corridor", "strait", "ministry", "commission", "eu", "china", "united states"])]
-            claim_idx = 0
-            
-            for line in rag_lines[:2]:
+        parsed, used_model = await generate_json(llm_prompt, model_name=self.model_name, temperature=0.15)
+        if used_model:
+            self.last_model_used = used_model
+
+        claims: List[Claim] = []
+        if isinstance(parsed, list):
+            for idx, item in enumerate(parsed[:3]):
+                statement = sanitize_text(str(item.get("statement", "")))
+                if not statement:
+                    continue
+                raw_tier = item.get("source_tier", 2)
+                tier_enum = SourceTier.TIER_1 if int(raw_tier) == 1 else SourceTier.TIER_2
                 source = SourceCitation(
-                    id=f"src_geo_rag_{claim_idx}",
-                    url="https://eur-lex.europa.eu/legal-content",
-                    title="Official Supranational Regulatory Journal",
-                    tier=SourceTier.TIER_1,
-                    trust_score=0.96,
-                    snippet=line[:240]
+                    id=f"src_geo_{idx}",
+                    url=str(item.get("source_url") or (geo_leads[idx]["url"] if idx < len(geo_leads) else "") or ""),
+                    title=sanitize_text(str(item.get("source_title") or "Geopolitical & Policy Source")),
+                    tier=tier_enum,
+                    trust_score=0.92 if tier_enum == SourceTier.TIER_1 else 0.84,
+                    snippet=sanitize_text(str(item.get("snippet") or statement)),
                 )
+                try:
+                    conf = max(0.1, min(0.98, float(item.get("confidence_score", 0.87))))
+                except (TypeError, ValueError):
+                    conf = 0.87
                 claims.append(Claim(
-                    id=f"clm_geo_{claim_idx}",
-                    statement=line[:210] + ("." if not line.endswith(".") else ""),
-                    confidence_score=0.91,
+                    id=f"clm_geo_{idx}",
+                    statement=statement,
+                    confidence_score=conf,
                     sources=[source],
-                    agent_id=self.agent_id
+                    agent_id=self.agent_id,
+                    model_used=used_model or self.model_name,
                 ))
-                claim_idx += 1
-                
-            # Pull from geopolitical search leads
-            for lead in geo_leads:
-                summary = lead.get("summary", "").strip()
-                if not summary:
+
+        # Grounded non-LLM extraction strictly from real retrieved web leads if LLM returned empty
+        if not claims and geo_leads:
+            for idx, lead in enumerate(geo_leads[:2]):
+                snippet = lead.get("snippet", "").strip()
+                if not snippet:
                     continue
                 source = SourceCitation(
-                    id=f"src_geo_wire_{claim_idx}",
-                    url=lead.get("link", ""),
-                    title=lead.get("title", "International Affairs Telemetry Wire"),
+                    id=f"src_geo_wire_{idx}",
+                    url=lead.get("url", ""),
+                    title=lead.get("title", "Geopolitical News Lead"),
                     tier=SourceTier.TIER_2,
-                    trust_score=0.83,
-                    snippet=summary[:240]
+                    trust_score=0.82,
+                    snippet=snippet[:300],
                 )
                 claims.append(Claim(
-                    id=f"clm_geo_{claim_idx}",
-                    statement=summary[:210] + ("." if not summary.endswith(".") else ""),
-                    confidence_score=0.84,
+                    id=f"clm_geo_{idx}",
+                    statement=snippet[:240] + ("." if not snippet.endswith(".") else ""),
+                    confidence_score=0.80,
                     sources=[source],
-                    agent_id=self.agent_id
+                    agent_id=self.agent_id,
+                    model_used=used_model or self.model_name,
                 ))
-                claim_idx += 1
-                if len(claims) >= 3:
-                    break
 
         execution_time = int((time.time() - start_time) * 1000)
         return AgentResponse(
             agent_id=self.agent_id,
             status="success",
             claims=claims,
-            raw_output=f"Geopolitical review finalized. Extracted {len(claims)} policy vectors.",
-            execution_time_ms=execution_time
+            raw_output=f"Geopolitical review finalized using {self.last_model_used}. Extracted {len(claims)} claims.",
+            execution_time_ms=execution_time,
+            model_used=self.last_model_used,
         )
-        
-    async def challenge_review(self, request: AgentRequest, challenges: List[Dict[str, Any]]) -> AgentResponse:
-        """Handle challenges from Devil's Advocate regarding diplomatic adjustments."""
-        resp = await self.run(request)
-        for challenge in challenges:
-            for claim in resp.claims:
-                if claim.id == challenge.get("claim_id") or challenge.get("agent_id") == self.agent_id:
-                    claim.challenged = True
-                    note = challenge.get("challenge_text", "Diplomatic off-ramp mechanisms observed.")
-                    claim.challenge_note = f"Audited by DA: {note}"
-                    claim.statement += f" (Revision: Multilateral exemptions and bilateral consultations provide transitional relief)."
-                    claim.confidence_score = min(0.95, claim.confidence_score + 0.05)
-        return resp

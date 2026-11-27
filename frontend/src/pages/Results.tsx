@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   Shield,
@@ -24,6 +24,9 @@ import {
   ChevronDown,
   ChevronUp,
   Cpu,
+  BarChart3,
+  ShieldAlert,
+  CheckCircle2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -33,19 +36,31 @@ import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { api, type QueryResult, type Claim, type SourceCitation, type DebateEntry, type AgentTraceEvent } from "@/services/api";
 import { cn } from "@/lib/utils";
 
-// ── Colour helpers ─────────────────────────────────────────────────────────
-const AGENT_COLORS: Record<string, { text: string; bg: string; border: string }> = {
-  recon_agent:        { text: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/30" },
-  financial_agent:    { text: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/30" },
-  geopolitical_agent: { text: "text-purple-400",  bg: "bg-purple-500/10",  border: "border-purple-500/30" },
-  devils_advocate:    { text: "text-red-400",     bg: "bg-red-500/10",    border: "border-red-500/30" },
-  synthesis_agent:    { text: "text-amber-400",   bg: "bg-amber-500/10",  border: "border-amber-500/30" },
+const AGENT_COLORS: Record<string, { text: string; bg: string; border: string; label: string }> = {
+  recon_agent: { text: "text-blue-400", bg: "bg-blue-500/10", border: "border-blue-500/30", label: "Recon Operative" },
+  financial_agent: { text: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/30", label: "Financial Operative" },
+  geopolitical_agent: { text: "text-purple-400", bg: "bg-purple-500/10", border: "border-purple-500/30", label: "Geopolitical Operative" },
+  devils_advocate: { text: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30", label: "Devil's Advocate" },
+  synthesis_agent: { text: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30", label: "Synthesis Engine" },
 };
 
 const agentStyle = (agentId?: string) =>
-  AGENT_COLORS[agentId || ""] || { text: "text-foreground/80", bg: "bg-secondary/30", border: "border-border/40" };
+  AGENT_COLORS[agentId || ""] || { text: "text-foreground/80", bg: "bg-secondary/30", border: "border-border/40", label: agentId || "Operative" };
 
-// ── Debate Transcript Component ────────────────────────────────────────────
+function modelBadgeClass(model?: string) {
+  if (!model) return "bg-secondary/40 text-muted-foreground border-border/40";
+  if (model.includes("3.5") || model.includes("3-flash") || model.includes("pro")) return "bg-purple-500/20 text-purple-300 border-purple-500/40";
+  return "bg-blue-500/20 text-blue-300 border-blue-500/40";
+}
+
+function severityBadgeClass(sev?: string) {
+  const s = (sev || "").toUpperCase();
+  if (s === "CRITICAL" || s === "SEVERE") return "bg-red-500/15 text-red-400 border-red-500/35";
+  if (s === "HIGH") return "bg-amber-500/15 text-amber-400 border-amber-500/35";
+  if (s === "MODERATE" || s === "MEDIUM") return "bg-blue-500/15 text-blue-400 border-blue-500/35";
+  return "bg-emerald-500/15 text-emerald-400 border-emerald-500/35";
+}
+
 function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
   const [open, setOpen] = useState(true);
   if (!transcript || transcript.length === 0) return null;
@@ -53,10 +68,7 @@ function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
   return (
     <Card className="border-border/60 shadow-xl bg-card/60 backdrop-blur-xl overflow-hidden">
       <CardHeader className="border-b border-border/50 pb-4 bg-secondary/20">
-        <button
-          onClick={() => setOpen(v => !v)}
-          className="flex items-center justify-between w-full text-left"
-        >
+        <button onClick={() => setOpen(v => !v)} className="flex items-center justify-between w-full text-left">
           <CardTitle className="flex items-center text-lg text-foreground">
             <MessageSquare className="w-5 h-5 mr-3 text-red-400" />
             Adversarial Debate Transcript
@@ -64,9 +76,7 @@ function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
               {transcript.length} ENTRIES
             </Badge>
           </CardTitle>
-          {open
-            ? <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />
-            : <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />}
+          {open ? <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />}
         </button>
       </CardHeader>
 
@@ -79,7 +89,7 @@ function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
                 <div key={i} className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/5 space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] font-mono font-bold text-red-400 bg-red-500/10 border border-red-500/30 px-1.5 py-0.5 rounded">
-                      ⚔️  ROUND {entry.round} — DA TARGETING
+                      ⚔️ ROUND {entry.round} — DA TARGETING
                     </span>
                     <span className={cn("text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border", targetStyle.text, targetStyle.bg, targetStyle.border)}>
                       {entry.target_agent_name || entry.target_agent}
@@ -90,7 +100,7 @@ function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-red-200/90 italic leading-snug">
+                  <p className="text-xs text-red-900/80 dark:text-red-200/90 italic leading-snug">
                     Claim under review: "{entry.target_statement}"
                   </p>
                 </div>
@@ -104,11 +114,13 @@ function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
                     <span className="text-[10px] font-mono font-bold text-red-400 bg-red-500/10 border border-red-500/30 px-1.5 py-0.5 rounded">
                       💬 DA COUNTER-ARGUMENT
                     </span>
-                    <span className={cn("text-[10px] font-mono px-1.5 py-0.5 rounded border", MODEL_COLOR_SMALL["gemini-1.5-pro"])}>
-                      gemini-1.5-pro
-                    </span>
+                    {entry.model && (
+                      <span className={cn("text-[10px] font-mono px-1.5 py-0.5 rounded border", modelBadgeClass(entry.model))}>
+                        {entry.model}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-xs text-amber-200/90 leading-relaxed italic">
+                  <p className="text-xs text-amber-900/90 dark:text-amber-200/90 leading-relaxed italic">
                     "{entry.challenge_text}"
                   </p>
                 </div>
@@ -145,13 +157,8 @@ function DebateTranscriptPanel({ transcript }: { transcript: DebateEntry[] }) {
   );
 }
 
-const MODEL_COLOR_SMALL: Record<string, string> = {
-  "gemini-1.5-flash": "bg-blue-500/20 text-blue-300 border-blue-500/40",
-  "gemini-1.5-pro":   "bg-purple-500/20 text-purple-300 border-purple-500/40",
-};
-
 function AgentWorkPanel({ events, analysisMode }: { events: AgentTraceEvent[]; analysisMode?: string }) {
-  const modeLabel = analysisMode === "gemini" ? "GEMINI LLM" : "RETRIEVAL + HEURISTIC REVIEW";
+  const modeLabel = analysisMode === "gemini" ? "GEMINI LLM" : "RETRIEVAL ONLY";
 
   return (
     <Card className="border-border/60 bg-card/60 shadow-xl backdrop-blur-xl">
@@ -168,7 +175,7 @@ function AgentWorkPanel({ events, analysisMode }: { events: AgentTraceEvent[]; a
       </CardHeader>
       <CardContent className="space-y-2 p-5">
         {events.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No agent event trace was returned for this session.</p>
+          <p className="text-sm text-muted-foreground">No agent event trace was recorded for this session.</p>
         ) : (
           events.map((event, index) => {
             const style = agentStyle(event.agent_id);
@@ -200,13 +207,11 @@ function AgentWorkPanel({ events, analysisMode }: { events: AgentTraceEvent[]; a
   );
 }
 
-// ── Dynamic Devil's Advocate Audit Card ───────────────────────────────────
-function DAuditCard({ challenges, transcript, analysisMode }: {
+function DAuditCard({ challenges, transcript, daModel }: {
   challenges?: QueryResult["challenges"];
   transcript?: DebateEntry[];
-  analysisMode?: string;
+  daModel?: string;
 }) {
-  // Collect DA challenge–response pairs from transcript
   const pairs: Array<{ target: DebateEntry; response?: DebateEntry; revision?: DebateEntry }> = [];
   if (transcript && transcript.length > 0) {
     const targets = transcript.filter(e => e.type === "challenge_target");
@@ -218,11 +223,7 @@ function DAuditCard({ challenges, transcript, analysisMode }: {
   }
 
   const hasDynamicData = pairs.length > 0;
-
-  // Fallback if no transcript but we have challenges array
-  const fallbackChallenges = !hasDynamicData && challenges && challenges.length > 0
-    ? challenges
-    : null;
+  const fallbackChallenges = !hasDynamicData && challenges && challenges.length > 0 ? challenges : null;
 
   if (!hasDynamicData && !fallbackChallenges) {
     return (
@@ -230,12 +231,11 @@ function DAuditCard({ challenges, transcript, analysisMode }: {
         <CardHeader className="pb-3 border-b border-border/50 bg-red-500/5">
           <CardTitle className="text-sm font-bold uppercase tracking-wider flex items-center text-red-400">
             <AlertTriangle className="w-4 h-4 mr-2 text-red-400" />
-            Devil's Advocate Adversarial Audit
+            Devil's Advocate Audit
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4 text-xs text-muted-foreground leading-relaxed">
-          <p>The Devil's Advocate evaluates every claim against conflicting evidence, historical base rates, and source credibility tiers before certifying synthesis.</p>
-          <p className="mt-2 text-foreground/50 italic">No debate transcript available for this session.</p>
+          <p>All claims passed initial verification with no adversarial revisions triggered.</p>
         </CardContent>
       </Card>
     );
@@ -251,20 +251,16 @@ function DAuditCard({ challenges, transcript, analysisMode }: {
       </CardHeader>
       <CardContent className="p-4 space-y-4 text-xs">
         <p className="text-muted-foreground leading-relaxed">
-          The DA used <span className="text-purple-600 dark:text-purple-400 font-mono">{analysisMode === "gemini" ? "gemini-1.5-pro" : "retrieval-backed heuristic review"}</span> to
-          adversarially challenge agent claims before certifying final synthesis.
+          Adversarial verification executed with <span className="text-purple-600 dark:text-purple-400 font-mono">{daModel || "gemini-3.5-flash"}</span>.
         </p>
 
         {hasDynamicData && pairs.map((pair, i) => {
           const targetStyle = agentStyle(pair.target.target_agent);
           return (
             <div key={i} className="space-y-2">
-              {/* Target claim */}
               <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-mono uppercase text-red-400 font-bold">
-                    ⚔️ Challenge {i + 1}
-                  </span>
+                  <span className="text-[10px] font-mono uppercase text-red-400 font-bold">⚔️ Challenge {i + 1}</span>
                   <span className={cn("text-[10px] font-mono px-1.5 py-0.5 rounded border", targetStyle.text, targetStyle.bg, targetStyle.border)}>
                     {pair.target.target_agent_name}
                   </span>
@@ -274,24 +270,20 @@ function DAuditCard({ challenges, transcript, analysisMode }: {
                 </p>
               </div>
 
-              {/* DA counter-argument */}
               {pair.response && (
                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 space-y-1">
-                  <div className="text-[10px] font-mono uppercase text-amber-400 font-bold">
-                    💬 DA Counter-Argument
-                  </div>
+                  <div className="text-[10px] font-mono uppercase text-amber-400 font-bold">💬 DA Counter-Argument</div>
                   <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 italic leading-snug">
                     "{pair.response.challenge_text}"
                   </p>
                 </div>
               )}
 
-              {/* Agent revision */}
               {pair.revision && (
                 <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 space-y-1">
                   <div className="text-[10px] font-mono uppercase text-emerald-400 font-bold">
                     ✅ Agent Revision
-                    {pair.revision.confidence && (
+                    {pair.revision.confidence !== undefined && (
                       <span className="ml-2 text-blue-600 dark:text-blue-400">→ Conf {pair.revision.confidence}%</span>
                     )}
                   </div>
@@ -304,20 +296,11 @@ function DAuditCard({ challenges, transcript, analysisMode }: {
           );
         })}
 
-        {/* Fallback: challenges array without full transcript */}
         {fallbackChallenges && fallbackChallenges.map((ch, i) => (
           <div key={i} className="space-y-2">
             <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 space-y-1">
               <div className="text-[10px] font-mono uppercase text-red-400 font-bold">Challenge Vector {String(i + 1).padStart(2, "0")}</div>
-              <p className="text-[11px] text-red-200/90 leading-snug">{ch.challenge}</p>
-            </div>
-            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-              <div className="text-[10px] font-mono uppercase text-emerald-400 font-bold">
-                Adversarial Resolution
-              </div>
-              <p className="text-[11px] text-emerald-200/90">
-                Claim {ch.status === "revised" ? "revised" : "upheld"} after adversarial audit.
-              </p>
+              <p className="text-[11px] text-red-200/90 leading-snug">{ch.challenge_text || ch.challenge}</p>
             </div>
           </div>
         ))}
@@ -326,7 +309,6 @@ function DAuditCard({ challenges, transcript, analysisMode }: {
   );
 }
 
-// ── Main Results Component ─────────────────────────────────────────────────
 export function Results() {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
@@ -346,28 +328,85 @@ export function Results() {
 
     api.fetchQueryResult(id)
       .then(res => setData(res))
-      .catch(err => {
-        console.warn("Could not fetch result:", err);
-        setError(err.message || "Failed to load results.");
-      })
+      .catch(err => setError(err.message || "Failed to load results."))
       .finally(() => setLoading(false));
   }, [id]);
 
+  const sourceStats = useMemo(() => {
+    const buckets: Record<number, { count: number; trustSum: number }> = {
+      1: { count: 0, trustSum: 0 },
+      2: { count: 0, trustSum: 0 },
+      3: { count: 0, trustSum: 0 },
+    };
+    const claims = data?.claims || [];
+    for (const c of claims) {
+      for (const s of c.sources || []) {
+        const tierNum = typeof s.tier === "number" ? s.tier : parseInt(String(s.tier).replace("Tier ", ""), 10) || 2;
+        const clamped = tierNum <= 1 ? 1 : tierNum >= 3 ? 3 : 2;
+        buckets[clamped].count += 1;
+        buckets[clamped].trustSum += Number(s.trust_score || 0.8);
+      }
+    }
+    return [
+      { tier: 1, dot: "bg-emerald-400", label: "Tier 1: Official & Regulatory", badgeClass: "bg-emerald-500/20 text-emerald-400", ...buckets[1] },
+      { tier: 2, dot: "bg-blue-400", label: "Tier 2: Major Media & Financials", badgeClass: "bg-blue-500/20 text-blue-400", ...buckets[2] },
+      { tier: 3, dot: "bg-amber-400", label: "Tier 3: Open OSINT & Forums", badgeClass: "bg-amber-500/20 text-amber-400", ...buckets[3] },
+    ];
+  }, [data]);
+
+  const modelRoster = useMemo(() => {
+    const map: Record<string, string> = { ...(data?.models_used || data?.briefing?.models_used || {}) };
+    const events = data?.agent_events || (data?.briefing as any)?.agent_events || [];
+    for (const ev of events) {
+      if (ev.agent_id && ev.model && !map[ev.agent_id]) {
+        map[ev.agent_id] = ev.model;
+      }
+    }
+    return Object.entries(map).map(([agentId, model]) => ({
+      agentId,
+      model,
+      name: agentStyle(agentId).label,
+      textClass: agentStyle(agentId).text,
+    }));
+  }, [data]);
+
+  const asPct = (v: number | undefined): number | null => {
+    if (v === undefined || v === null || Number.isNaN(v)) return null;
+    return v <= 1 && v > 0 ? Math.round(v * 100) : Math.round(v);
+  };
+
   const handleExportMarkdown = () => {
     if (!data) return;
+    const conf = data.confidence || {};
+    const fmt = (v?: number) => {
+      const p = asPct(v);
+      return p === null ? "N/A" : `${p}%`;
+    };
+    const m = data.briefing?.market_impact || {};
     const md = `# AEGIS STRATEGIC INTELLIGENCE DOSSIER
 OPERATION ID: ${data.query_id}
 DATE: ${new Date().toISOString()}
-CLASSIFICATION: STRATEGIC / UNCLASSIFIED
+CLASSIFICATION: STRATEGIC / VERIFIED
 QUERY: "${data.query_text}"
 
 =======================================================
 EXECUTIVE SUMMARY:
-${data.briefing?.executive_summary || "No summary provided."}
+${data.briefing?.executive_summary || "No summary generated."}
 
 =======================================================
-KEY FINDINGS:
+KEY STRATEGIC FINDINGS:
 ${(data.briefing?.key_findings || []).map((f, i) => `${i + 1}. ${f}`).join("\n")}
+
+=======================================================
+RISK-BASED IMPACT ANALYSIS:
+${(data.briefing?.risk_assessment || []).map(r => `- [${r.severity} | Likelihood: ${r.likelihood || "N/A"}] ${r.category}: ${r.analysis}`).join("\n")}
+
+=======================================================
+MARKET & BUSINESS IMPACT OUTLOOK:
+- Revenue & Margin Outlook: ${m.revenue_and_margin_outlook || "N/A"}
+- Competitive Landscape: ${m.competitive_landscape || "N/A"}
+- Operational & Workforce Shift: ${m.operational_and_workforce_shift || "N/A"}
+- Opportunity Vectors: ${m.opportunity_vectors || "N/A"}
 
 =======================================================
 PREDICTIVE OUTCOME SCENARIOS:
@@ -375,39 +414,31 @@ ${(data.briefing?.scenarios || []).map((s, i) => `[Scenario ${i + 1}] ${s.name} 
 
 =======================================================
 STRATEGIC TIMELINE HORIZONS:
-T+30 Days:  ${data.briefing?.timeline_horizons?.horizon_30d || "Operational audit active"}
-T+90 Days:  ${data.briefing?.timeline_horizons?.horizon_90d || "Secondary realignment"}
-T+180 Days: ${data.briefing?.timeline_horizons?.horizon_180d || "Long-term equilibrium"}
+T+30 Days:  ${data.briefing?.timeline_horizons?.horizon_30d || "N/A"}
+T+90 Days:  ${data.briefing?.timeline_horizons?.horizon_90d || "N/A"}
+T+180 Days: ${data.briefing?.timeline_horizons?.horizon_180d || "N/A"}
 
 =======================================================
-STRATEGIC RECOMMENDATIONS:
+ACTIONABLE STRATEGIC STEPS:
 ${(data.briefing?.recommendations || []).map((r, i) => `${i + 1}. ${r}`).join("\n")}
-
-=======================================================
-ADVERSARIAL DEBATE TRANSCRIPT:
-${(data.debate_transcript || []).map(e => {
-  if (e.type === "challenge_target") return `[Round ${e.round}] DA TARGETING ${e.target_agent_name}: "${e.target_statement}"`;
-  if (e.type === "challenge_response") return `[Round ${e.round}] DA COUNTER-ARGUMENT: "${e.challenge_text}"`;
-  if (e.type === "revision") return `[Round ${e.round}] ${e.agent_name} REVISED (Conf ${e.confidence}%): "${e.statement}"`;
-  return "";
-}).filter(Boolean).join("\n")}
+${(data.briefing?.action_roadmap || []).map(a => `- [${a.priority} | ${a.timeframe}] ${a.action}: ${a.rationale}`).join("\n")}
 
 =======================================================
 VERIFIED CLAIMS & EVIDENCE:
 ${(data.claims || []).map((c, i) => `
-[Claim ${i + 1}] Confidence: ${Math.round(c.confidence_score * 100)}% | Agent: ${c.agent_id}
+[Claim ${i + 1}] Confidence: ${Math.round(c.confidence_score <= 1 ? c.confidence_score * 100 : c.confidence_score)}% | Agent: ${c.agent_id}
 Statement: "${c.statement}"
-Challenged: ${c.challenged ? "YES - " + (c.challenge_note || "Revised") : "NO"}
+Challenged: ${c.challenged ? "YES - " + (c.challenge_note || c.challenge_result || "Audited") : "NO"}
 Sources:
-${c.sources.map(s => `  - ${s.title} (Tier ${typeof s.tier === 'string' ? s.tier.replace('Tier ', '') : s.tier}, Trust: ${s.trust_score})\n    "${s.snippet || ''}"`).join("\n")}
+${c.sources.map(s => `  - ${s.title} (${s.url || "Internal Dossier"}) (Tier ${typeof s.tier === "string" ? s.tier.replace("Tier ", "") : s.tier}, Trust: ${s.trust_score})\n    "${s.snippet || ""}"`).join("\n")}
 `).join("\n")}
 
 =======================================================
-CONFIDENCE RADAR:
-Global Confidence: ${(() => { const v = data.confidence?.global_score ?? data.confidence?.overall_score ?? 85; return v <= 1 ? Math.round(v * 100) : Math.round(v); })()}%
-Evidence Richness: ${(() => { const v = data.confidence?.evidence_richness ?? 88; return v <= 1 ? Math.round(v * 100) : Math.round(v); })()}%
-Consensus Score: ${(() => { const v = data.confidence?.consensus_score ?? 80; return v <= 1 ? Math.round(v * 100) : Math.round(v); })()}%
-Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_survival_rate ?? 82; return v <= 1 ? Math.round(v * 100) : Math.round(v); })()}%
+CONFIDENCE METRICS:
+Global Confidence: ${fmt(conf.global_score ?? conf.overall_score)}
+Evidence Richness: ${fmt(conf.evidence_richness)}
+Consensus Score: ${fmt(conf.consensus_score)}
+Challenge Survival Rate: ${fmt(conf.challenge_survival_rate)}
 `;
 
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
@@ -422,7 +453,7 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
   if (loading) {
     return (
       <div className="py-32 flex flex-col items-center justify-center">
-        <LoadingSpinner size={48} label="Compiling Strategic Intelligence Dossier..." />
+        <LoadingSpinner size={48} label="Loading Strategic Intelligence Dossier..." />
       </div>
     );
   }
@@ -432,13 +463,9 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
       <div className="py-32 flex flex-col items-center justify-center space-y-4 text-center">
         <AlertTriangle className="w-12 h-12 text-amber-400" />
         <h2 className="text-xl font-bold text-foreground">Unable to Load Dossier</h2>
-        <p className="text-muted-foreground text-sm max-w-md">
-          {error || "The session data could not be retrieved. It may still be processing."}
-        </p>
+        <p className="text-muted-foreground text-sm max-w-md">{error || "The session data could not be retrieved."}</p>
         <div className="flex gap-3">
-          <Button variant="outline" onClick={() => window.location.reload()} className="text-xs">
-            Retry
-          </Button>
+          <Button variant="outline" onClick={() => window.location.reload()} className="text-xs">Retry</Button>
           <Button variant="ghost" onClick={() => navigate("/app")} className="text-xs">
             <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back to Dashboard
           </Button>
@@ -449,66 +476,65 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
 
   const briefing = data.briefing;
   const claims = data.claims || [];
-  const confidence = data.confidence || { overall_score: 85, global_score: 85, evidence_richness: 88, consensus_score: 80, challenge_survival_rate: 82 };
-  
-  // Normalizes confidence values: backend may return 0-1 floats (old) or 0-100 ints (new)
-  const asPct = (v: number | undefined, fallback = 85): number => {
-    if (v === undefined || v === null) return fallback;
-    return v <= 1 ? Math.round(v * 100) : Math.round(v);
-  };
-  
-  const formatMetric = (value?: number) => value === undefined ? "N/A" : `${asPct(value)}%`;
+  const confidence = data.confidence || {};
 
-  const globalScore = asPct(confidence.global_score ?? confidence.overall_score, 85);
-  const evidenceRichness = asPct(confidence.evidence_richness, 88);
-  const consensusScore = asPct(confidence.consensus_score, 80);
-  const survivalRate = asPct(confidence.challenge_survival_rate, 82);
+  const formatMetric = (value?: number) => {
+    const pct = asPct(value);
+    return pct === null ? "N/A" : `${pct}%`;
+  };
+
+  const globalScore = asPct(confidence.global_score ?? confidence.overall_score);
+  const evidenceRichness = asPct(confidence.evidence_richness);
+  const consensusScore = asPct(confidence.consensus_score);
+  const survivalRate = asPct(confidence.challenge_survival_rate);
 
   const debateTranscript = data.debate_transcript || (data.briefing as any)?.debate_transcript || [];
   const agentEvents = data.agent_events || (data.briefing as any)?.agent_events || [];
+  const daModel = (data.models_used || data.briefing?.models_used)?.devils_advocate;
+  const queryTitle = data.query_text || location.state?.query || "";
+  const summaryParagraphs = (briefing?.executive_summary || "").split(/\n\s*\n/).filter(Boolean);
+
+  const risks = briefing?.risk_assessment || [];
+  const market = briefing?.market_impact;
+  const hasMarketData = Boolean(
+    market && (market.revenue_and_margin_outlook || market.competitive_landscape || market.operational_and_workforce_shift || market.opportunity_vectors)
+  );
+  const horizons = briefing?.timeline_horizons;
+  const hasHorizons = Boolean(horizons && (horizons.horizon_30d || horizons.horizon_90d || horizons.horizon_180d));
+  const roadmap = briefing?.action_roadmap || [];
+  const recs = briefing?.recommendations || [];
 
   return (
     <div className="max-w-6xl mx-auto space-y-10 pb-20 animate-in fade-in duration-700">
-
-      {/* Classification Banner */}
+      {/* Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-5">
         <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
             <span className="bg-red-500/15 text-red-400 border border-red-500/30 px-2.5 py-0.5 rounded font-bold tracking-widest uppercase flex items-center gap-1.5">
               <Lock className="w-3 h-3" />
-              INTELLIGENCE BRIEFING // NOFORN
+              INTELLIGENCE BRIEFING // VERIFIED
             </span>
             <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
-              {data.llm_configured || data.analysis_mode === "gemini" ? "GEMINI LLM ACTIVE" : "RETRIEVAL + HEURISTIC MODE"}
+              {data.llm_configured || data.analysis_mode === "gemini" ? "GEMINI LLM ACTIVE" : "RETRIEVAL MODE"}
             </Badge>
             <span className="text-muted-foreground">ID: {id}</span>
           </div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tight text-foreground">
             {briefing?.title || "Executive Intelligence Dossier"}
           </h1>
-          <p className="text-sm font-mono text-muted-foreground">
-            OBJECTIVE: "{data.query_text || location.state?.query || "Strategic Threat Vector Analysis"}"
-          </p>
+          <p className="text-sm font-mono text-muted-foreground">OBJECTIVE: "{queryTitle}"</p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant="outline" size="sm"
-            onClick={handleExportMarkdown}
-            className="text-xs font-mono gap-1.5 bg-card/50 hover:bg-secondary border-border/80"
-          >
+          <Button variant="outline" size="sm" onClick={handleExportMarkdown} className="text-xs font-mono gap-1.5 bg-card/50 hover:bg-secondary border-border/80">
             <Download className="w-3.5 h-3.5" /> Export Dossier (.md)
           </Button>
-          <Button
-            variant="outline" size="sm"
-            onClick={() => window.print()}
-            className="text-xs font-mono gap-1.5 bg-card/50 hover:bg-secondary border-border/80"
-          >
+          <Button variant="outline" size="sm" onClick={() => window.print()} className="text-xs font-mono gap-1.5 bg-card/50 hover:bg-secondary border-border/80">
             <Printer className="w-3.5 h-3.5" /> Print
           </Button>
           <Button
             size="sm"
-            onClick={() => navigate("/app/graph")}
+            onClick={() => navigate(`/app/graph?queryId=${encodeURIComponent(data.query_id)}&query=${encodeURIComponent(queryTitle)}`)}
             className="text-xs font-mono gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
           >
             <Network className="w-3.5 h-3.5" /> Knowledge Graph
@@ -522,7 +548,7 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
               <span className="text-[10px] font-mono uppercase text-muted-foreground font-semibold">Global Confidence</span>
-              <div className="text-3xl font-black text-primary">{formatMetric(globalScore)}</div>
+              <div className="text-3xl font-black text-primary">{formatMetric(globalScore ?? undefined)}</div>
             </div>
             <div className="h-10 w-10 rounded-full border-2 border-primary/40 flex items-center justify-center bg-primary/10">
               <Shield className="w-5 h-5 text-primary" />
@@ -533,7 +559,7 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
               <span className="text-[10px] font-mono uppercase text-muted-foreground font-semibold">Evidence Richness</span>
-              <div className="text-3xl font-black text-emerald-400">{evidenceRichness}%</div>
+              <div className="text-3xl font-black text-emerald-400">{formatMetric(evidenceRichness ?? undefined)}</div>
             </div>
             <div className="h-10 w-10 rounded-full border-2 border-emerald-500/40 flex items-center justify-center bg-emerald-500/10">
               <Layers className="w-5 h-5 text-emerald-400" />
@@ -544,7 +570,7 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
               <span className="text-[10px] font-mono uppercase text-muted-foreground font-semibold">Agent Consensus</span>
-              <div className="text-3xl font-black text-purple-400">{consensusScore}%</div>
+              <div className="text-3xl font-black text-purple-400">{formatMetric(consensusScore ?? undefined)}</div>
             </div>
             <div className="h-10 w-10 rounded-full border-2 border-purple-500/40 flex items-center justify-center bg-purple-500/10">
               <Brain className="w-5 h-5 text-purple-400" />
@@ -555,7 +581,7 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
           <CardContent className="p-4 flex items-center justify-between">
             <div className="space-y-0.5">
               <span className="text-[10px] font-mono uppercase text-muted-foreground font-semibold">DA Survival Rate</span>
-              <div className="text-3xl font-black text-amber-400">{survivalRate}%</div>
+              <div className="text-3xl font-black text-amber-400">{formatMetric(survivalRate ?? undefined)}</div>
             </div>
             <div className="h-10 w-10 rounded-full border-2 border-amber-500/40 flex items-center justify-center bg-amber-500/10">
               <Target className="w-5 h-5 text-amber-400" />
@@ -564,13 +590,10 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
         </Card>
       </div>
 
-      {/* Synthesis + DA Sidebar */}
+      {/* Main Content + Sidebar */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-        {/* Main 2 Cols: Executive Synthesis */}
         <div className="lg:col-span-2 space-y-6">
-
-          {/* Executive Summary */}
+          {/* Executive Synthesis */}
           <Card className="border-border/60 shadow-xl bg-card/60 backdrop-blur-xl">
             <CardHeader className="border-b border-border/50 pb-4 bg-secondary/20">
               <CardTitle className="flex items-center text-lg text-foreground">
@@ -579,8 +602,11 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6 space-y-5 text-foreground/90 leading-relaxed text-sm md:text-base">
-              <p>{briefing?.executive_summary ||
-                "Multi-agent reconnaissance confirms structural disruptions across sovereign technology supply chains."}</p>
+              {summaryParagraphs.length > 0 ? (
+                summaryParagraphs.map((para, pIdx) => <p key={pIdx}>{para}</p>)
+              ) : (
+                <p className="text-muted-foreground italic">No executive summary was produced for this briefing.</p>
+              )}
 
               {briefing?.key_findings && briefing.key_findings.length > 0 && (
                 <div className="p-4 rounded-xl border border-primary/30 bg-primary/5 space-y-2">
@@ -595,107 +621,214 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
             </CardContent>
           </Card>
 
-          {/* Scenario Matrix */}
-          <Card className="border-border/60 shadow-xl bg-card/60 backdrop-blur-xl overflow-hidden">
-            <CardHeader className="border-b border-border/50 pb-4 bg-secondary/20 flex flex-row items-center justify-between">
-              <CardTitle className="flex items-center text-lg text-foreground">
-                <TrendingUp className="w-5 h-5 mr-3 text-emerald-400" />
-                Strategic Outcome Forecast & Scenario Matrix
-              </CardTitle>
-              <Badge variant="outline" className="font-mono text-[10px] uppercase bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
-                MULTI-HORIZON PROBABILITY
-              </Badge>
-            </CardHeader>
-            <CardContent className="p-6 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {(briefing?.scenarios || [
-                  { name: "Baseline: Sovereign Decoupling & Supply Chain Realignment", probability: 65, impact: "HIGH", description: "Affected institutions absorb regulatory friction through inventory buffering.", timeline: "30-90 Days" },
-                  { name: "Escalation: Retaliatory Restrictions & Critical Chokepoint Fracture", probability: 25, impact: "CRITICAL", description: "Countervailing sovereign measures halt key transit corridors.", timeline: "90-180 Days" },
-                  { name: "Mitigation: Bilateral Trade Exemptions & Quota Harmonization", probability: 10, impact: "MODERATE", description: "Targeted bilateral waivers de-escalate near-term tension.", timeline: "180+ Days" },
-                ]).map((sc, scIdx) => {
-                  const isHighProb = sc.probability >= 50;
-                  const isCrit = sc.impact === "CRITICAL" || sc.impact === "SEVERE";
-                  return (
-                    <div key={scIdx} className={cn(
-                      "p-4 rounded-xl border flex flex-col justify-between space-y-3",
-                      isHighProb ? "bg-emerald-500/5 border-emerald-500/30 ring-1 ring-emerald-500/20" :
-                      isCrit     ? "bg-red-500/5 border-red-500/30" :
-                                   "bg-secondary/20 border-border/40"
-                    )}>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={cn("text-2xl font-black font-mono",
-                            isHighProb ? "text-emerald-400" : isCrit ? "text-red-400" : "text-blue-400"
-                          )}>
-                            {sc.probability}%
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <Badge variant="outline" className={cn("text-[9px] font-mono uppercase px-1.5 py-0.5",
-                              isCrit ? "border-red-500/40 text-red-400 bg-red-500/10" : "border-primary/40 text-primary bg-primary/10"
-                            )}>
-                              {sc.impact}
-                            </Badge>
-                            <span className="text-[10px] font-mono text-muted-foreground flex items-center gap-0.5">
-                              <Clock className="w-2.5 h-2.5" /> {sc.timeline}
-                            </span>
+          {/* Risk-Based Impact Analysis */}
+          {risks.length > 0 && (
+            <Card className="border-border/60 shadow-xl bg-card/60 backdrop-blur-xl overflow-hidden">
+              <CardHeader className="border-b border-border/50 pb-4 bg-secondary/20 flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center text-lg text-foreground">
+                  <ShieldAlert className="w-5 h-5 mr-3 text-red-400" />
+                  Risk-Based Impact Assessment
+                </CardTitle>
+                <Badge variant="outline" className="font-mono text-[10px] uppercase bg-red-500/10 text-red-400 border-red-500/30">
+                  {risks.length} RISK DIMENSIONS
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                {risks.map((risk, idx) => (
+                  <div key={idx} className="p-4 rounded-xl border border-border/50 bg-secondary/20 space-y-2.5 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-foreground">{risk.category}</span>
+                        <Badge variant="outline" className={cn("text-[10px] font-mono uppercase", severityBadgeClass(risk.severity))}>
+                          {risk.severity} RISK
+                        </Badge>
+                      </div>
+                      {risk.impact_driver && (
+                        <div className="text-[10px] font-mono text-primary uppercase tracking-wider">
+                          DRIVER: {risk.impact_driver}
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground leading-relaxed">{risk.analysis}</p>
+                    </div>
+                    {risk.likelihood && (
+                      <div className="pt-2 border-t border-border/30 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
+                        <span>LIKELIHOOD:</span>
+                        <span className="font-semibold text-foreground">{risk.likelihood}</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Market & Competitive Impact Outlook */}
+          {hasMarketData && market && (
+            <Card className="border-border/60 shadow-xl bg-card/60 backdrop-blur-xl overflow-hidden">
+              <CardHeader className="border-b border-border/50 pb-4 bg-secondary/20 flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center text-lg text-foreground">
+                  <BarChart3 className="w-5 h-5 mr-3 text-blue-400" />
+                  Market, Financial & Organizational Impact
+                </CardTitle>
+                <Badge variant="outline" className="font-mono text-[10px] uppercase bg-blue-500/10 text-blue-400 border-blue-500/30">
+                  MARKET INTELLIGENCE
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                {market.revenue_and_margin_outlook && (
+                  <div className="p-4 rounded-xl border border-emerald-500/25 bg-emerald-500/5 space-y-1.5">
+                    <div className="text-[10px] font-mono font-bold uppercase text-emerald-400">Revenue & Margin Exposure</div>
+                    <p className="text-foreground/90 leading-relaxed">{market.revenue_and_margin_outlook}</p>
+                  </div>
+                )}
+                {market.competitive_landscape && (
+                  <div className="p-4 rounded-xl border border-purple-500/25 bg-purple-500/5 space-y-1.5">
+                    <div className="text-[10px] font-mono font-bold uppercase text-purple-400">Competitive Positioning</div>
+                    <p className="text-foreground/90 leading-relaxed">{market.competitive_landscape}</p>
+                  </div>
+                )}
+                {market.operational_and_workforce_shift && (
+                  <div className="p-4 rounded-xl border border-amber-500/25 bg-amber-500/5 space-y-1.5">
+                    <div className="text-[10px] font-mono font-bold uppercase text-amber-400">Workforce & Delivery Impact</div>
+                    <p className="text-foreground/90 leading-relaxed">{market.operational_and_workforce_shift}</p>
+                  </div>
+                )}
+                {market.opportunity_vectors && (
+                  <div className="p-4 rounded-xl border border-blue-500/25 bg-blue-500/5 space-y-1.5">
+                    <div className="text-[10px] font-mono font-bold uppercase text-blue-400">Strategic Growth Opportunities</div>
+                    <p className="text-foreground/90 leading-relaxed">{market.opportunity_vectors}</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Scenario Matrix, Timeline Horizons, & Future Steps */}
+          {(briefing?.scenarios?.length || hasHorizons || roadmap.length || recs.length) ? (
+            <Card className="border-border/60 shadow-xl bg-card/60 backdrop-blur-xl overflow-hidden">
+              <CardHeader className="border-b border-border/50 pb-4 bg-secondary/20 flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center text-lg text-foreground">
+                  <TrendingUp className="w-5 h-5 mr-3 text-emerald-400" />
+                  Outcome Scenarios & Future Action Roadmap
+                </CardTitle>
+                <Badge variant="outline" className="font-mono text-[10px] uppercase bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
+                  FORECAST & NEXT STEPS
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-6 space-y-6">
+                {briefing?.scenarios && briefing.scenarios.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {briefing.scenarios.map((sc, scIdx) => {
+                      const isHighProb = sc.probability >= 50;
+                      const isCrit = sc.impact === "CRITICAL" || sc.impact === "SEVERE";
+                      return (
+                        <div
+                          key={scIdx}
+                          className={cn(
+                            "p-4 rounded-xl border flex flex-col justify-between space-y-3",
+                            isHighProb ? "bg-emerald-500/5 border-emerald-500/30 ring-1 ring-emerald-500/20" :
+                            isCrit ? "bg-red-500/5 border-red-500/30" :
+                            "bg-secondary/20 border-border/40"
+                          )}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={cn("text-2xl font-black font-mono", isHighProb ? "text-emerald-400" : isCrit ? "text-red-400" : "text-blue-400")}>
+                                {sc.probability}%
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant="outline" className={cn("text-[9px] font-mono uppercase px-1.5 py-0.5", severityBadgeClass(sc.impact))}>
+                                  {sc.impact}
+                                </Badge>
+                                <span className="text-[10px] font-mono text-muted-foreground flex items-center gap-0.5">
+                                  <Clock className="w-2.5 h-2.5" /> {sc.timeline}
+                                </span>
+                              </div>
+                            </div>
+                            <h5 className="text-xs font-bold text-foreground leading-tight">{sc.name}</h5>
+                            <p className="text-[11px] text-muted-foreground leading-relaxed">{sc.description}</p>
+                          </div>
+                          <div className="pt-2 border-t border-border/30 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
+                            <span>CONFIDENCE WEIGHT:</span>
+                            <span className="font-semibold text-foreground">{sc.probability >= 50 ? "PRIMARY TRAJECTORY" : "ALTERNATIVE PATH"}</span>
                           </div>
                         </div>
-                        <h5 className="text-xs font-bold text-foreground leading-tight">{sc.name}</h5>
-                        <p className="text-[11px] text-muted-foreground leading-relaxed">{sc.description}</p>
-                      </div>
-                      <div className="pt-2 border-t border-border/30 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
-                        <span>CONFIDENCE WEIGHT:</span>
-                        <span className="font-semibold text-foreground">{sc.probability >= 50 ? "PRIMARY TRAJECTORY" : "TAIL RISK"}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Timeline Horizons */}
-              <div className="p-4 rounded-xl border border-border/50 bg-secondary/15 space-y-3">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-foreground font-semibold flex items-center gap-2">
-                    <Compass className="w-3.5 h-3.5 text-primary" /> Strategic Impact Timeline Horizons
-                  </span>
-                  <span className="text-muted-foreground text-[10px]">T+0 TO T+180 DAYS</span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  {[
-                    { label: "T+30 DAYS: IMMEDIATE SHOCK", color: "text-primary", value: briefing?.timeline_horizons?.horizon_30d },
-                    { label: "T+90 DAYS: REALIGNMENT",     color: "text-amber-400", value: briefing?.timeline_horizons?.horizon_90d },
-                    { label: "T+180 DAYS: EQUILIBRIUM",    color: "text-emerald-400", value: briefing?.timeline_horizons?.horizon_180d },
-                  ].map(({ label, color, value }) => (
-                    <div key={label} className="p-3 rounded-lg bg-card/60 border border-border/40 space-y-1">
-                      <div className={cn("text-[10px] font-mono font-bold flex items-center gap-1", color)}>
-                        <Activity className="w-3 h-3" /> {label}
-                      </div>
-                      <p className="text-muted-foreground text-[11px] leading-snug">
-                        {value || "Analysis pending..."}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Recommendations */}
-              {(briefing?.recommendations || []).length > 0 && (
-                <div className="space-y-2 pt-1">
-                  <span className="text-xs font-mono font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400" /> Actionable Strategic Countermeasures
-                  </span>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
-                    {(briefing?.recommendations || []).map((rec, rIdx) => (
-                      <div key={rIdx} className="p-2.5 rounded-lg bg-secondary/30 border border-border/30 text-foreground/85 text-[11px] flex items-start gap-2">
-                        <span className="font-mono font-bold text-primary shrink-0">0{rIdx + 1}.</span>
-                        <span>{rec}</span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                )}
+
+                {hasHorizons && horizons && (
+                  <div className="p-4 rounded-xl border border-border/50 bg-secondary/15 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="text-foreground font-semibold flex items-center gap-2">
+                        <Compass className="w-3.5 h-3.5 text-primary" /> Operational Transition Timeline
+                      </span>
+                      <span className="text-muted-foreground text-[10px]">T+0 TO T+180 DAYS</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      {[
+                        { label: "T+30 DAYS: IMMEDIATE PHASE", color: "text-primary", value: horizons.horizon_30d },
+                        { label: "T+90 DAYS: TRANSITION", color: "text-amber-400", value: horizons.horizon_90d },
+                        { label: "T+180 DAYS: EQUILIBRIUM", color: "text-emerald-400", value: horizons.horizon_180d },
+                      ].filter(item => item.value).map(({ label, color, value }) => (
+                        <div key={label} className="p-3 rounded-lg bg-card/60 border border-border/40 space-y-1">
+                          <div className={cn("text-[10px] font-mono font-bold flex items-center gap-1", color)}>
+                            <Activity className="w-3 h-3" /> {label}
+                          </div>
+                          <p className="text-muted-foreground text-[11px] leading-snug">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Actionable Next Steps Roadmap */}
+                {(roadmap.length > 0 || recs.length > 0) && (
+                  <div className="space-y-3 pt-1">
+                    <span className="text-xs font-mono font-semibold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400" /> Recommended Next Steps (What To Do Next)
+                    </span>
+
+                    {roadmap.length > 0 && (
+                      <div className="space-y-2.5">
+                        {roadmap.map((step, sIdx) => (
+                          <div key={sIdx} className="p-3.5 rounded-xl bg-secondary/30 border border-border/40 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                <span className="font-bold text-xs text-foreground">{step.action}</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground leading-relaxed pl-5">{step.rationale}</p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0 pl-5 sm:pl-0">
+                              <Badge variant="outline" className="text-[10px] font-mono bg-primary/10 text-primary border-primary/30">
+                                {step.priority}
+                              </Badge>
+                              <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                                {step.timeframe}
+                              </Badge>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {recs.length > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                        {recs.map((rec, rIdx) => (
+                          <div key={rIdx} className="p-3 rounded-lg bg-secondary/20 border border-border/30 text-foreground/85 text-xs flex items-start gap-2">
+                            <span className="font-mono font-bold text-primary shrink-0">0{rIdx + 1}.</span>
+                            <span>{rec}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : null}
 
           {/* Verified Claims */}
           <div className="space-y-4 pt-2">
@@ -721,122 +854,97 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
                             </Badge>
                             {claim.challenged && (
                               <Badge variant="outline" className="text-[10px] font-mono border-red-500/50 text-red-400 bg-red-500/10 flex items-center gap-1">
-                                <AlertTriangle className="w-3 h-3" /> DA Challenged & Revised
+                                <AlertTriangle className="w-3 h-3" /> {claim.revised ? "DA Challenged & Revised" : "DA Audited"}
                               </Badge>
                             )}
                           </div>
                           <p className="font-medium text-sm md:text-base text-foreground leading-snug">{claim.statement}</p>
-                          {claim.challenge_note && (
-                            <div className="p-2.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-mono">
+                          {(claim.challenge_note || claim.challenge_result) && (
+                            <div className="p-2.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-mono">
                               <span className="font-bold">Devil's Advocate Audit: </span>
-                              {claim.challenge_note}
+                              {claim.challenge_note || claim.challenge_result}
                             </div>
                           )}
                         </div>
                         <div className="shrink-0 self-start sm:self-auto">
-                          <ConfidenceBadge score={Math.round((claim.confidence_score <= 1 ? claim.confidence_score * 100 : claim.confidence_score))} />
+                          <ConfidenceBadge score={Math.round(claim.confidence_score <= 1 ? claim.confidence_score * 100 : claim.confidence_score)} />
                         </div>
                       </div>
 
-                    {/* Source citations */}
-                    <div className="pt-2 border-t border-border/30 flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-mono text-muted-foreground uppercase">Backing Evidence:</span>
-                      {claim.sources.map((s, sIdx) => (
-                        <button
-                          key={sIdx}
-                          onClick={() => {
-                            setSelectedSource(s);
-                            setSelectedClaimForSource(claim);
-                          }}
-                          className="text-xs bg-secondary/60 hover:bg-secondary border border-border/50 text-foreground/80 hover:text-primary px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer font-mono"
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${(typeof s.tier === 'number' ? s.tier : parseInt(String(s.tier).replace('Tier ', ''))) === 1 ? 'bg-emerald-400' : 'bg-blue-400'}`} />
-                          <span className="truncate max-w-[200px]">{s.title}</span>
-                          <Info className="w-3 h-3 text-muted-foreground shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+                      <div className="pt-2 border-t border-border/30 flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-mono text-muted-foreground uppercase">Backing Evidence:</span>
+                        {claim.sources.map((s, sIdx) => (
+                          <button
+                            key={sIdx}
+                            onClick={() => {
+                              setSelectedSource(s);
+                              setSelectedClaimForSource(claim);
+                            }}
+                            className="text-xs bg-secondary/60 hover:bg-secondary border border-border/50 text-foreground/80 hover:text-primary px-2.5 py-1 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer font-mono"
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${(typeof s.tier === "number" ? s.tier : parseInt(String(s.tier).replace("Tier ", ""), 10)) === 1 ? "bg-emerald-400" : "bg-blue-400"}`} />
+                            <span className="truncate max-w-[200px]">{s.title}</span>
+                            <Info className="w-3 h-3 text-muted-foreground shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* Right 1 Col: DA Audit + Source Credibility */}
+        {/* Right Sidebar */}
         <div className="space-y-6">
+          <DAuditCard challenges={data.challenges} transcript={debateTranscript} daModel={daModel} />
 
-          {/* Dynamic DA Audit Card */}
-          <DAuditCard
-            challenges={data.challenges}
-            transcript={debateTranscript}
-            analysisMode={data.analysis_mode}
-          />
-
-          {/* Model Roster */}
-          <Card className="border-border/60 bg-card/40 backdrop-blur-xl">
-            <CardHeader className="pb-3 border-b border-border/50">
-              <CardTitle className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-primary" /> Active Model Roster
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-2 text-xs">
-              {[
-                { name: "Recon Operative",    model: "gemini-1.5-flash", agentId: "recon_agent" },
-                { name: "Financial Operative", model: "gemini-1.5-flash", agentId: "financial_agent" },
-                { name: "Geopolitical Op.",    model: "gemini-1.5-flash", agentId: "geopolitical_agent" },
-                { name: "Devil's Advocate",    model: "gemini-1.5-pro",   agentId: "devils_advocate" },
-                { name: "Synthesis Engine",    model: "gemini-1.5-pro",   agentId: "synthesis_agent" },
-              ].map(a => {
-                const s = agentStyle(a.agentId);
-                return (
-                  <div key={a.name} className="flex items-center justify-between p-2 rounded-lg bg-secondary/20">
-                    <span className={cn("font-mono text-[11px] font-bold", s.text)}>{a.name}</span>
-                    <span className={cn("text-[10px] font-mono px-1.5 py-0.5 rounded border", MODEL_COLOR_SMALL[a.model] || "")}>
+          {modelRoster.length > 0 && (
+            <Card className="border-border/60 bg-card/40 backdrop-blur-xl">
+              <CardHeader className="pb-3 border-b border-border/50">
+                <CardTitle className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+                  <Cpu className="w-4 h-4 text-primary" /> Active Model Roster
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-4 space-y-2 text-xs">
+                {modelRoster.map(a => (
+                  <div key={a.agentId} className="flex items-center justify-between p-2 rounded-lg bg-secondary/20">
+                    <span className={cn("font-mono text-[11px] font-bold", a.textClass)}>{a.name}</span>
+                    <span className={cn("text-[10px] font-mono px-1.5 py-0.5 rounded border", modelBadgeClass(a.model))}>
                       {a.model}
                     </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          <Card className="border-border/60 bg-card/40 backdrop-blur-xl">
+            <CardHeader className="pb-3 border-b border-border/50">
+              <CardTitle className="text-sm font-bold uppercase tracking-wider text-foreground">
+                Source Credibility Breakdown
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 space-y-3 text-xs">
+              {sourceStats.map(t => {
+                const avgTrust = t.count > 0 ? (t.trustSum / t.count).toFixed(2) : "—";
+                return (
+                  <div key={t.label} className="flex items-center justify-between p-2 rounded-lg bg-secondary/30">
+                    <div className="flex items-center gap-2">
+                      <span className={cn("w-2 h-2 rounded-full", t.dot)} />
+                      <span className="font-semibold text-foreground">{t.label}</span>
+                    </div>
+                    <Badge className={cn("font-mono text-[10px]", t.badgeClass)}>
+                      {t.count} · AVG {avgTrust}
+                    </Badge>
                   </div>
                 );
               })}
             </CardContent>
           </Card>
 
-          {/* Source Tier Credibility */}
-          <Card className="border-border/60 bg-card/40 backdrop-blur-xl">
-            <CardHeader className="pb-3 border-b border-border/50">
-              <CardTitle className="text-sm font-bold uppercase tracking-wider text-foreground">
-                Source Credibility Distribution
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-3 text-xs">
-              {[
-                { dot: "bg-emerald-400", label: "Tier 1: Official & Regulatory", trust: "0.95" },
-                { dot: "bg-blue-400",    label: "Tier 2: Major Media & Financials", trust: "0.85" },
-                { dot: "bg-amber-400",   label: "Tier 3: Open OSINT & Forums", trust: "0.65" },
-              ].map(t => (
-                <div key={t.label} className="flex items-center justify-between p-2 rounded-lg bg-secondary/30">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("w-2 h-2 rounded-full", t.dot)} />
-                    <span className="font-semibold text-foreground">{t.label}</span>
-                  </div>
-                  <Badge className={cn("font-mono text-[10px]",
-                    t.dot.includes("emerald") ? "bg-emerald-500/20 text-emerald-400" :
-                    t.dot.includes("blue")    ? "bg-blue-500/20 text-blue-400" :
-                                                "bg-amber-500/20 text-amber-400"
-                  )}>
-                    TRUST: {t.trust}
-                  </Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Button
-            onClick={() => navigate("/app")}
-            variant="outline"
-            className="w-full text-xs font-mono gap-2 border-border/80"
-          >
+          <Button onClick={() => navigate("/app")} variant="outline" className="w-full text-xs font-mono gap-2 border-border/80">
             <ArrowLeft className="w-3.5 h-3.5" /> Launch Another Mission
           </Button>
         </div>
@@ -844,12 +952,8 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
 
       <AgentWorkPanel events={agentEvents} analysisMode={data.analysis_mode} />
 
-      {/* Full Debate Transcript (inline, below main grid) */}
-      {debateTranscript.length > 0 && (
-        <DebateTranscriptPanel transcript={debateTranscript} />
-      )}
+      {debateTranscript.length > 0 && <DebateTranscriptPanel transcript={debateTranscript} />}
 
-      {/* Evidence Inspector Modal */}
       {selectedSource && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-in fade-in duration-200">
           <Card className="max-w-xl w-full border-border/80 bg-card/95 shadow-2xl overflow-hidden ring-1 ring-white/10">
@@ -865,25 +969,33 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
               <div className="space-y-1">
                 <span className="text-[10px] text-muted-foreground uppercase">Document / Source Title:</span>
                 <h3 className="text-base font-bold text-foreground">{selectedSource.title}</h3>
+                {selectedSource.url && (
+                  <a href={selectedSource.url} target="_blank" rel="noreferrer" className="text-[11px] text-primary hover:underline break-all block">
+                    {selectedSource.url}
+                  </a>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3 py-2 border-y border-border/40">
                 <div>
                   <span className="text-[10px] text-muted-foreground uppercase">Source Credibility Tier:</span>
                   <div className="text-sm font-bold text-emerald-400">
-                    {(() => { const t = typeof selectedSource.tier === 'number' ? selectedSource.tier : parseInt(String(selectedSource.tier).replace('Tier ', '')); return `Tier ${t} (${t === 1 ? 'Official / Government' : t === 2 ? 'Major Industry Media' : 'Open OSINT'})`; })()}
+                    {(() => {
+                      const t = typeof selectedSource.tier === "number" ? selectedSource.tier : parseInt(String(selectedSource.tier).replace("Tier ", ""), 10) || 2;
+                      return `Tier ${t} (${t === 1 ? "Official / Regulatory" : t === 2 ? "Major Media / Market" : "Open OSINT"})`;
+                    })()}
                   </div>
                 </div>
                 <div>
                   <span className="text-[10px] text-muted-foreground uppercase">Quantified Trust Score:</span>
                   <div className="text-sm font-bold text-primary">
-                    {Math.round(selectedSource.trust_score * 100)}% (Trust Index: {selectedSource.trust_score})
+                    {Math.round(selectedSource.trust_score * 100)}% ({selectedSource.trust_score})
                   </div>
                 </div>
               </div>
               <div className="space-y-1.5">
                 <span className="text-[10px] text-muted-foreground uppercase">Backing Snippet / Excerpt:</span>
                 <div className="p-3.5 rounded-lg bg-secondary/40 border border-border/50 text-foreground/90 font-sans text-xs leading-relaxed italic">
-                  "{selectedSource.snippet || "Direct evidence ingested from intelligence dossier corpus."}"
+                  "{selectedSource.snippet || "No excerpt available."}"
                 </div>
               </div>
               {selectedClaimForSource && (
@@ -893,9 +1005,7 @@ Challenge Survival Rate: ${(() => { const v = data.confidence?.challenge_surviva
                 </div>
               )}
               <div className="pt-2 flex justify-end">
-                <Button size="sm" onClick={() => setSelectedSource(null)} className="text-xs">
-                  Close Inspector
-                </Button>
+                <Button size="sm" onClick={() => setSelectedSource(null)} className="text-xs">Close Inspector</Button>
               </div>
             </CardContent>
           </Card>

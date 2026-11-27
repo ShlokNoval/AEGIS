@@ -23,11 +23,14 @@ dist/
 # Docker
 docker-compose.override.yml
 
-# Data (large files)
+# Data (large files & local SQLite runtime stores)
 data/chroma_db/
 data/neo4j/
 chroma_db/
 backend/chroma_db/
+backend/data/*.db*
+*.db
+*.sqlite*
 
 # OS
 .DS_Store

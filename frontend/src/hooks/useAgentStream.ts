@@ -1,17 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { api } from '@/services/api';
 
-// ── Event types ──────────────────────────────────────────────────────────────
-
 export type AgentEventType =
   | 'system'
   | 'agent'
   | 'claim'
   | 'challenge'
   | 'graph'
-  // Rich debate sub-types (set by the backend `event` field)
   | 'agent_started'
   | 'agent_claim'
+  | 'agent_revising'
   | 'debate_challenge'
   | 'debate_response'
   | 'debate_revision'
@@ -20,11 +18,9 @@ export type AgentEventType =
 export interface AgentEvent {
   id: number;
   type: AgentEventType;
-  /** Visual bucket for colour-coding (always one of the base 5) */
   displayType: 'system' | 'agent' | 'claim' | 'challenge' | 'graph';
   text: string;
   time: string;
-  // Optional rich fields
   agentId?: string;
   agentName?: string;
   model?: string;
@@ -36,36 +32,33 @@ export interface AgentEvent {
   targetAgentName?: string;
 }
 
-// Map backend event sub-type → display bucket
 const DISPLAY_TYPE_MAP: Record<string, AgentEvent['displayType']> = {
-  agent_started:    'agent',
-  agent_claim:      'claim',
-  agent_revising:   'agent',
+  agent_started: 'agent',
+  agent_claim: 'claim',
+  agent_revising: 'agent',
   debate_challenge: 'challenge',
-  debate_response:  'challenge',
-  debate_revision:  'agent',
+  debate_response: 'challenge',
+  debate_revision: 'agent',
   synthesis_complete: 'system',
-  agent:            'agent',
-  claim:            'claim',
-  challenge:        'challenge',
-  graph:            'graph',
-  system:           'system',
+  agent: 'agent',
+  claim: 'claim',
+  challenge: 'challenge',
+  graph: 'graph',
+  system: 'system',
 };
-
-// ── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useAgentStream(queryId: string | undefined) {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [progress, setProgress] = useState(5);
   const [isComplete, setIsComplete] = useState(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const pollingRef = useRef<any>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsConnectedRef = useRef(false);
 
   const addEvent = (rawType: string, text: string, extras?: Partial<AgentEvent>) => {
     const displayType = DISPLAY_TYPE_MAP[rawType] || 'system';
     setEvents(prev => {
-      // Deduplicate consecutive identical messages
       if (prev.length > 0 && prev[prev.length - 1].text === text) return prev;
       return [
         ...prev,
@@ -75,7 +68,10 @@ export function useAgentStream(queryId: string | undefined) {
           displayType,
           text,
           time: new Date().toLocaleTimeString([], {
-            hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit'
+            hour12: false,
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
           }),
           ...extras,
         },
@@ -86,11 +82,13 @@ export function useAgentStream(queryId: string | undefined) {
   useEffect(() => {
     if (!queryId) return;
 
-    let pollAttempts = 0;
+    setEvents([]);
+    setProgress(5);
+    setIsComplete(false);
+    setStreamError(null);
 
     addEvent('system', 'Connecting to AEGIS Live Telemetry Uplink...');
 
-    // ── 1. WebSocket ────────────────────────────────────────────────────────
     const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws';
     try {
       const ws = new WebSocket(`${WS_URL}/${queryId}`);
@@ -109,15 +107,15 @@ export function useAgentStream(queryId: string | undefined) {
 
           if (text) {
             addEvent(rawType, text, {
-              agentId:        data.agent_id,
-              agentName:      data.agent_name,
-              model:          data.model,
-              statement:      data.statement,
-              confidence:     data.confidence,
-              sources:        data.sources,
-              challengeText:  data.challenge_text,
-              targetAgent:    data.target_agent,
-              targetAgentName:data.target_agent_name,
+              agentId: data.agent_id,
+              agentName: data.agent_name,
+              model: data.model,
+              statement: data.statement,
+              confidence: data.confidence,
+              sources: data.sources,
+              challengeText: data.challenge_text,
+              targetAgent: data.target_agent,
+              targetAgentName: data.target_agent_name,
             });
           }
 
@@ -125,10 +123,15 @@ export function useAgentStream(queryId: string | undefined) {
             setProgress(prev => Math.max(prev, data.progress));
           }
 
+          if (data.status === 'failed' || data.event === 'error') {
+            setStreamError(data.message || 'Orchestration pipeline failed.');
+            if (pollingRef.current) clearInterval(pollingRef.current);
+            return;
+          }
+
           if (data.status === 'completed' || data.progress >= 100 || data.event === 'completed') {
             setIsComplete(true);
             setProgress(100);
-            // Stop polling — WS delivered completion
             if (pollingRef.current) clearInterval(pollingRef.current);
           }
         } catch {
@@ -138,7 +141,7 @@ export function useAgentStream(queryId: string | undefined) {
 
       ws.onerror = () => {
         if (!wsConnectedRef.current) {
-          addEvent('system', '📡 Live telemetry unavailable — waiting for the backend result.');
+          addEvent('system', '📡 Telemetry WebSocket reconnecting — polling backend status...');
         }
       };
 
@@ -146,24 +149,24 @@ export function useAgentStream(queryId: string | undefined) {
         wsConnectedRef.current = false;
       };
     } catch {
-      addEvent('system', '📡 Streaming via high-speed polling channel.');
+      addEvent('system', '📡 Polling backend status...');
     }
 
-    // ── 2. REST polling fallback ────────────────────────────────────────────
     pollingRef.current = setInterval(async () => {
-      pollAttempts++;
       try {
         const res = await api.fetchQueryResult(queryId);
         if (res && res.status === 'completed') {
-          clearInterval(pollingRef.current);
+          if (pollingRef.current) clearInterval(pollingRef.current);
           setProgress(100);
           addEvent('system', '✅ Strategic dossier compiled. Final briefing ready.');
           setIsComplete(true);
+        } else if (res && res.status === 'failed') {
+          if (pollingRef.current) clearInterval(pollingRef.current);
+          setStreamError(res.error || 'Analysis failed inside backend orchestrator.');
         }
       } catch {
-        // Still processing or 404 not yet available — keep polling
+        // Session may still be initializing
       }
-
     }, 1500);
 
     return () => {
@@ -172,5 +175,5 @@ export function useAgentStream(queryId: string | undefined) {
     };
   }, [queryId]);
 
-  return { events, progress, isComplete };
+  return { events, progress, isComplete, streamError };
 }

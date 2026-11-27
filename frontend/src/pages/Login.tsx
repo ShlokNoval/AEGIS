@@ -1,7 +1,7 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ShieldAlert, Fingerprint, Activity, Terminal } from 'lucide-react'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import aegisLogo from '@/assets/aegis_logo.png'
 
 export function Login() {
@@ -15,39 +15,15 @@ export function Login() {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    
+
     try {
-      const { data, error: sbError } = await supabase.auth.signInWithPassword({ email, password })
-      if (sbError) {
-        if (sbError.message.includes('Failed to fetch')) {
-          localStorage.setItem('aegis_session', JSON.stringify({
-            user: { id: 'demo-local', email, role: 'Strategic Intelligence Operative', clearance: 'LEVEL-4 TOP SECRET' },
-            access_token: 'demo-token'
-          }))
-          navigate('/app')
-          return
-        }
-        setError(sbError.message)
-        return
-      }
-      if (data?.session) { navigate('/app'); return }
-    } catch {
-      localStorage.setItem('aegis_session', JSON.stringify({
-        user: { id: 'demo-local', email, role: 'Strategic Intelligence Operative', clearance: 'LEVEL-4 TOP SECRET' },
-        access_token: 'demo-token'
-      }))
+      await api.login(email, password)
       navigate('/app')
+    } catch (err: any) {
+      setError(err?.message || 'Unable to authenticate with AEGIS backend.')
     } finally {
       setLoading(false)
     }
-  }
-
-  const handleQuickDemo = () => {
-    localStorage.setItem('aegis_session', JSON.stringify({
-      user: { id: 'demo', email: 'director@aegis.gov', role: 'Director', clearance: 'LEVEL-5' },
-      access_token: 'demo-token'
-    }))
-    navigate('/app')
   }
 
   return (
@@ -62,7 +38,7 @@ export function Login() {
               <span className="aegis-brand-sub">INTELLIGENCE OS</span>
             </div>
           </Link>
-          
+
           <h2 className="aegis-auth-tagline">Secure Uplink<br /><span className="aegis-gold-text">Required.</span></h2>
           <p className="aegis-auth-tagline-sub">
             Authenticate to access live intelligence feeds, deploy autonomous agent swarms, and run adversarial claim validation.
@@ -71,11 +47,11 @@ export function Login() {
           <div className="aegis-auth-features">
             <div className="aegis-auth-feature-item">
               <ShieldAlert className="w-5 h-5 text-primary" />
-              <span>End-to-End Encrypted Briefings</span>
+              <span>Persistent Intelligence Briefings</span>
             </div>
             <div className="aegis-auth-feature-item">
               <Fingerprint className="w-5 h-5 text-primary" />
-              <span>Biometric Identity Verification</span>
+              <span>Salted Token Authentication</span>
             </div>
             <div className="aegis-auth-feature-item">
               <Activity className="w-5 h-5 text-primary" />
@@ -83,7 +59,7 @@ export function Login() {
             </div>
             <div className="aegis-auth-feature-item">
               <Terminal className="w-5 h-5 text-primary" />
-              <span>Direct Neo4j Graph Access</span>
+              <span>Direct Knowledge Graph Access</span>
             </div>
           </div>
         </div>
@@ -93,7 +69,7 @@ export function Login() {
         <div className="aegis-auth-form-wrap">
           <div className="aegis-auth-form-header">
             <h1>Agent Login</h1>
-            <p>Enter your credentials to initiate uplink.</p>
+            <p>Enter your registered credentials to establish uplink.</p>
           </div>
 
           <form onSubmit={handleLogin} className="aegis-auth-form" id="login-form">
@@ -102,13 +78,13 @@ export function Login() {
                 {error}
               </div>
             )}
-            
+
             <div className="aegis-field">
               <label htmlFor="email">Operative Email</label>
               <input
                 id="email"
                 type="email"
-                placeholder="operative@aegis.gov"
+                placeholder="operative@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -116,7 +92,7 @@ export function Login() {
                 className="aegis-input"
               />
             </div>
-            
+
             <div className="aegis-field">
               <label htmlFor="password">Passcode</label>
               <input
@@ -133,12 +109,6 @@ export function Login() {
 
             <button type="submit" id="login-submit-btn" disabled={loading} className="aegis-submit-btn">
               {loading ? 'Authenticating...' : 'Establish Uplink'}
-            </button>
-
-            <div className="aegis-divider-line mt-4 mb-2">OR</div>
-
-            <button type="button" onClick={handleQuickDemo} className="aegis-quick-btn">
-              <Fingerprint className="w-4 h-4" /> Quick Access (Viva Mode)
             </button>
 
             <p className="aegis-auth-switch mt-6">

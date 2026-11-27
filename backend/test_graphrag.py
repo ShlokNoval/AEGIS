@@ -11,7 +11,7 @@ from app.retrieval.hybrid import get_fused_context
 async def test_graphrag():
     print("=== Testing AEGIS Hybrid GraphRAG ===")
     
-    # 1. Mock Document Ingestion
+    # 1. Sample Document Ingestion
     print("\n[1] Ingesting test document...")
     sample_text = (
         "Apple Inc. is headquartered in Cupertino, California. "

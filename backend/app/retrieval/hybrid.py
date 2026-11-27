@@ -6,9 +6,10 @@ from .graph import retrieve_graph_context
 
 logger = logging.getLogger(__name__)
 
+
 async def _vector_search(query: str, collection_name: str) -> List[str]:
     """Run ChromaDB vector search in a thread pool executor (sync client)."""
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     try:
         def _do_search():
             res = vector_store.search(collection_name=collection_name, query_texts=[query], n_results=5)
@@ -18,20 +19,27 @@ async def _vector_search(query: str, collection_name: str) -> List[str]:
 
         vector_results = await loop.run_in_executor(None, _do_search)
         if vector_results and "documents" in vector_results and vector_results["documents"][0]:
+            docs = vector_results["documents"][0]
+            metas = (vector_results.get("metadatas") or [[]])[0]
             blocks = ["--- SEMANTIC CONTEXT (Vector DB) ---"]
-            blocks.extend(f"- {doc}" for doc in vector_results["documents"][0])
+            for idx, doc in enumerate(docs):
+                meta = metas[idx] if idx < len(metas) and isinstance(metas[idx], dict) else {}
+                title = meta.get("title") or meta.get("doc_id") or "AEGIS Dossier"
+                tier = meta.get("tier", 1)
+                blocks.append(f"- [Source: {title} | Tier {tier}] {doc}")
             return blocks
     except Exception as e:
         logger.error(f"Vector search failed: {e}")
     return []
 
-async def _graph_search(query: str) -> List[str]:
-    """Run Neo4j graph search in a thread pool executor (sync client)."""
-    loop = asyncio.get_event_loop()
+
+async def _graph_search(query: str, hops: int = 2) -> List[str]:
+    """Run Knowledge Graph search (Neo4j / SQLite Graph Store) in a thread pool executor."""
+    loop = asyncio.get_running_loop()
     try:
         graph_results = await loop.run_in_executor(
             None,
-            lambda: retrieve_graph_context(query, hops=2),
+            lambda: retrieve_graph_context(query, hops=hops),
         )
         if graph_results:
             blocks = ["\n--- RELATIONAL CONTEXT (Knowledge Graph) ---"]
@@ -41,23 +49,19 @@ async def _graph_search(query: str) -> List[str]:
         logger.error(f"Graph search failed: {e}")
     return []
 
-async def get_fused_context(query: str, collection_name: str) -> str:
-    """
-    Hybrid Retrieval: runs ChromaDB and Neo4j searches *concurrently* via
-    asyncio.gather, then fuses the results into a single context string for
-    the LLM prompt.
 
-    Performance: both I/O-bound calls execute in parallel, reducing retrieval
-    latency compared to the previous sequential approach.
+async def get_fused_context(query: str, collection_name: str = "general_docs", hops: int = 2) -> str:
+    """
+    Hybrid Retrieval: runs ChromaDB and Knowledge Graph searches concurrently via asyncio.gather.
     """
     vector_blocks, graph_blocks = await asyncio.gather(
         _vector_search(query, collection_name),
-        _graph_search(query),
+        _graph_search(query, hops=hops),
     )
 
     fused_blocks = vector_blocks + graph_blocks
 
     if not fused_blocks:
-        return "No relevant context found."
+        return "No matching records in internal vector/graph corpus."
 
     return "\n".join(fused_blocks)

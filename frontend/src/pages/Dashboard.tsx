@@ -1,15 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { 
-  Send, 
-  Cpu, 
-  Sliders, 
-  Database, 
-  Flame, 
-  Compass, 
+import {
+  Send,
+  Cpu,
+  Sliders,
+  Database,
+  Flame,
+  Compass,
   ArrowRight,
   ShieldAlert,
-  Search
+  Search,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ const PRESET_SCENARIOS = [
     query: "Analyze the impact of expanded ASML ArFi DUV lithography export licensing on Chinese sub-7nm foundry capacity and NVIDIA H20 accelerator substitution.",
     activeAgents: ["recon", "financial", "geopolitical"],
     impactLevel: "CRITICAL",
-    icon: Cpu
+    icon: Cpu,
   },
   {
     id: "sc-2",
@@ -35,7 +36,7 @@ const PRESET_SCENARIOS = [
     query: "Assess compliance exposure for US cloud hyperscalers under EU AI Act Regulation 2024/1689 Annex III high-risk models and turnover penalty thresholds.",
     activeAgents: ["recon", "geopolitical"],
     impactLevel: "HIGH",
-    icon: ShieldAlert
+    icon: ShieldAlert,
   },
   {
     id: "sc-3",
@@ -44,7 +45,7 @@ const PRESET_SCENARIOS = [
     query: "Evaluate defense supply chain disruption from Chinese dual-use export permits on Gallium and Germanium for AESA radar systems and satellite solar arrays.",
     activeAgents: ["financial", "geopolitical"],
     impactLevel: "HIGH",
-    icon: Flame
+    icon: Flame,
   },
   {
     id: "sc-4",
@@ -53,37 +54,34 @@ const PRESET_SCENARIOS = [
     query: "Forecast commercial container routing delays and war-risk insurance premium spikes resulting from coordinated maritime quarantine exercises in the Taiwan Strait.",
     activeAgents: ["recon", "financial", "geopolitical"],
     impactLevel: "SEVERE",
-    icon: Compass
-  }
+    icon: Compass,
+  },
 ];
 
 const SWARM_OPERATIVES = [
-  { 
-    id: "recon", 
-    name: "Recon Agent", 
-    role: "OSINT & Regulatory Scraper",
-    tools: ["DuckDuckGo", "SEC Edgar", "ChromaDB RAG"],
-    color: "text-blue-400", 
+  {
+    id: "recon",
+    name: "Recon Agent",
+    role: "OSINT & Regulatory Intelligence",
+    tools: ["DuckDuckGo Live", "ChromaDB RAG", "GraphRAG"],
+    color: "text-blue-400",
     border: "border-blue-500/40",
-    bg: "bg-blue-500/10" 
   },
-  { 
-    id: "financial", 
-    name: "Financial Agent", 
-    role: "Market & Commodity Dynamics",
-    tools: ["Yahoo Finance", "Spot Commodities", "GraphRAG"],
-    color: "text-emerald-400", 
+  {
+    id: "financial",
+    name: "Financial Agent",
+    role: "Market & Valuation Dynamics",
+    tools: ["Yahoo Finance Live", "Ticker Search", "DuckDuckGo"],
+    color: "text-emerald-400",
     border: "border-emerald-500/40",
-    bg: "bg-emerald-500/10" 
   },
-  { 
-    id: "geopolitical", 
-    name: "Geopolitical Agent", 
+  {
+    id: "geopolitical",
+    name: "Geopolitical Agent",
     role: "Policy, Alliances & Sanctions",
-    tools: ["GDELT Project", "RSS Intel", "Neo4j Traversal"],
-    color: "text-purple-400", 
+    tools: ["Policy Search", "Statutory RAG", "Entity Graph"],
+    color: "text-purple-400",
     border: "border-purple-500/40",
-    bg: "bg-purple-500/10" 
   },
 ];
 
@@ -92,14 +90,31 @@ export function Dashboard() {
   const [activeAgents, setActiveAgents] = useState(["recon", "financial", "geopolitical"]);
   const [maxRounds, setMaxRounds] = useState(2);
   const [minTier, setMinTier] = useState(2);
+  const [graphHops, setGraphHops] = useState(2);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const navigate = useNavigate();
 
+  // Sync defaults from saved backend configuration
+  useEffect(() => {
+    api.fetchSystemConfig()
+      .then((cfg) => {
+        if (cfg?.parameters) {
+          setMaxRounds(cfg.parameters.max_debate_rounds ?? 2);
+          setMinTier(cfg.parameters.min_source_tier ?? 2);
+          setGraphHops(cfg.parameters.graph_traversal_hops ?? 2);
+        }
+      })
+      .catch(() => {
+        // Keep initial defaults if config endpoint is temporarily unreachable
+      });
+  }, []);
+
   const toggleAgent = (id: string) => {
-    setActiveAgents(prev => 
-      prev.includes(id) 
-        ? (prev.length > 1 ? prev.filter(a => a !== id) : prev) 
+    setActiveAgents(prev =>
+      prev.includes(id)
+        ? (prev.length > 1 ? prev.filter(a => a !== id) : prev)
         : [...prev, id]
     );
   };
@@ -107,27 +122,26 @@ export function Dashboard() {
   const handleSelectScenario = (scenario: typeof PRESET_SCENARIOS[0]) => {
     setQuery(scenario.query);
     setActiveAgents(scenario.activeAgents);
+    setSubmitError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim() || isSubmitting) return;
-    
+
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const response = await api.submitQuery(query, activeAgents, {
         max_rounds: maxRounds,
-        source_tier: minTier
+        source_tier: minTier,
+        graph_hops: graphHops,
       });
-      navigate(`/app/query/${response.query_id}`, { 
-        state: { query, agents: activeAgents, maxRounds, minTier } 
+      navigate(`/app/query/${response.query_id}`, {
+        state: { query, agents: activeAgents, maxRounds, minTier, graphHops },
       });
-    } catch (err) {
-      console.warn("Backend submit fallback: generating local session ID", err);
-      const mockQueryId = "sess_" + Math.random().toString(36).substring(2, 9);
-      navigate(`/app/query/${mockQueryId}`, { 
-        state: { query, agents: activeAgents, maxRounds, minTier } 
-      });
+    } catch (err: any) {
+      setSubmitError(err?.message || "Failed to dispatch query to backend API. Verify backend server on port 8000.");
     } finally {
       setIsSubmitting(false);
     }
@@ -135,27 +149,33 @@ export function Dashboard() {
 
   return (
     <div className="page-enter mx-auto max-w-6xl space-y-10 pb-16">
-      
-      {/* Tactical Hero & Mission Statement */}
+      {/* Hero */}
       <div className="space-y-4 pt-4 text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-accent px-4 py-1.5 text-xs font-bold uppercase tracking-[0.16em] text-accent-foreground">
           <Database className="w-3.5 h-3.5" />
           Strategic Intelligence Platform
         </div>
-        
+
         <h1 className="mx-auto max-w-4xl text-4xl font-bold tracking-[-0.04em] text-foreground sm:text-5xl lg:text-6xl">
           Ask better questions about global risk.
         </h1>
-        
+
         <p className="mx-auto max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-base">
-          Leverage specialized intelligence models to analyze claims, cross-examine data across multiple domains, and generate reliable, confidence-scored insights.
+          Deploy specialized intelligence operatives to verify claims, cross-examine live web & market feeds, and generate adversarially-vetted dossiers.
         </p>
       </div>
 
-      {/* Main Command Input Box */}
+      {/* Main Command Input */}
       <Card className="surface overflow-hidden ring-1 ring-black/[0.02] transition-all focus-within:border-primary/50 focus-within:ring-primary/20">
         <CardContent className="p-4 md:p-5">
           <form onSubmit={handleSubmit} className="space-y-4">
+            {submitError && (
+              <div className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-400">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
             <div className="relative flex items-center">
               <div className="absolute left-4 text-muted-foreground">
                 <Search className="w-5 h-5 text-primary" />
@@ -166,8 +186,8 @@ export function Dashboard() {
                 placeholder="Enter your analysis objective (e.g. 'Analyze the impact of semiconductor export restrictions')..."
                 className="h-16 w-full rounded-2xl border-border/50 bg-background/70 pl-12 pr-36 text-base transition-colors placeholder:text-muted-foreground/60 focus-visible:ring-1 focus-visible:ring-primary md:text-lg"
               />
-              <Button 
-                type="submit" 
+              <Button
+                type="submit"
                 disabled={!query.trim() || isSubmitting}
                 className="absolute right-2 h-12 px-6 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-md shadow-primary/20 transition-all active:scale-95 gap-2"
               >
@@ -176,7 +196,6 @@ export function Dashboard() {
               </Button>
             </div>
 
-            {/* Quick Controls Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1 px-1 text-xs text-muted-foreground font-medium">
               <div className="flex items-center gap-4">
                 <span className="flex items-center gap-1.5 text-foreground/80">
@@ -185,7 +204,7 @@ export function Dashboard() {
                 </span>
                 <span className="flex items-center gap-1.5 text-foreground/80">
                   <Database className="w-3.5 h-3.5 text-primary" />
-                  Knowledge Graph Active
+                  Hybrid GraphRAG Active
                 </span>
               </div>
 
@@ -199,7 +218,6 @@ export function Dashboard() {
               </button>
             </div>
 
-            {/* Expandable Advanced Controls */}
             {showAdvanced && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-border/40 text-xs animate-in slide-in-from-top-2">
                 <div className="space-y-1.5">
@@ -209,8 +227,9 @@ export function Dashboard() {
                     onChange={(e) => setMaxRounds(Number(e.target.value))}
                     className="w-full bg-secondary/50 border border-border/60 rounded-md px-3 py-2 text-foreground font-mono"
                   >
-                    <option value={1}>1 Round (Fast Briefing ~25s)</option>
-                    <option value={2}>2 Rounds (Deep Adversarial Review ~45s)</option>
+                    <option value={1}>1 Round (Fast Briefing)</option>
+                    <option value={2}>2 Rounds (Standard Adversarial Review)</option>
+                    <option value={3}>3 Rounds (Deep Adversarial Review)</option>
                   </select>
                 </div>
 
@@ -223,13 +242,17 @@ export function Dashboard() {
                   >
                     <option value={1}>Tier 1 Only (Govt / Official Filings)</option>
                     <option value={2}>Tier 1 & 2 (Official + Major Global Media)</option>
-                    <option value={3}>All Tiers (Include Open Blogs / OSINT)</option>
+                    <option value={3}>All Tiers (Include Open OSINT)</option>
                   </select>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-muted-foreground font-medium uppercase tracking-wider">GraphRAG Traversal Depth</label>
-                  <select className="w-full bg-secondary/50 border border-border/60 rounded-md px-3 py-2 text-foreground font-mono">
+                  <select
+                    value={graphHops}
+                    onChange={(e) => setGraphHops(Number(e.target.value))}
+                    className="w-full bg-secondary/50 border border-border/60 rounded-md px-3 py-2 text-foreground font-mono"
+                  >
                     <option value={1}>1-Hop Direct Relations</option>
                     <option value={2}>2-Hop Multi-Actor Transitive Expansion</option>
                   </select>
@@ -248,7 +271,7 @@ export function Dashboard() {
               <Cpu className="w-4 h-4 text-primary" />
               Active Intelligence Modules
             </h2>
-            <p className="text-sm text-muted-foreground mt-1">Select the specialized modules you want to include in this analysis.</p>
+            <p className="text-sm text-muted-foreground mt-1">Select the specialized operatives you want to include in this mission.</p>
           </div>
           <span className="text-sm text-primary font-medium">{activeAgents.length} of 3 Selected</span>
         </div>
@@ -293,16 +316,14 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Preset Strategic Threat Scenarios */}
+      {/* Prompt Templates */}
       <div className="space-y-4 pt-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
-              <Compass className="w-4 h-4 text-primary" />
-              Example Scenarios
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">Try one of our pre-built scenarios to see the platform in action.</p>
-          </div>
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Compass className="w-4 h-4 text-primary" />
+            Example Strategic Prompts
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">Click a prompt to pre-fill the command input and launch live multi-agent analysis.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -344,7 +365,7 @@ export function Dashboard() {
                   </div>
 
                   <div className="flex items-center justify-between pt-2 text-xs text-primary font-medium opacity-80 group-hover:opacity-100 transition-opacity">
-                    <span>Load & Deploy Scenario</span>
+                    <span>Load Prompt Objective</span>
                     <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                   </div>
                 </CardContent>
@@ -353,7 +374,6 @@ export function Dashboard() {
           })}
         </div>
       </div>
-
     </div>
   );
 }
