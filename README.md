@@ -1,6 +1,6 @@
 # AEGIS — Autonomous Multi-Agent Intelligence War Room
 
-> **AI-driven Early Warning Intelligence & Strategic Decision Support System**  
+> **AI-Driven Early Warning Intelligence & Strategic Decision Support System**  
 > *Final Year B.Tech Computer Science Project*  
 > **Authors:** Shlok Noval (Lead AI Architect) & Aditya (Lead Platform Engineer)
 
@@ -8,238 +8,205 @@
 
 ## 1. Executive System Overview
 
-**AEGIS** is an orchestrator-led multi-agent intelligence platform engineered to produce transparent, evidence-grounded strategic briefs with **multi-horizon predictive outcome forecasting**. Unlike single-LLM chatbots that output opaque, unverified text, AEGIS deploys a coordinated swarm of specialized AI operatives that independently gather open-source intelligence (OSINT), financial capital market dynamics, and geopolitical directives, self-challenge conclusions through multi-round adversarial debate, and quantify per-claim confidence.
+**AEGIS** is an orchestrator-led multi-agent intelligence platform engineered to produce transparent, evidence-grounded strategic briefs with **risk assessment, market impact analysis, multi-horizon outcome forecasting, and actionable execution roadmaps**. Rather than relying on single-prompt LLM responses, AEGIS deploys a coordinated swarm of specialized AI operatives that gather live open-source intelligence (OSINT), financial market dynamics, and geopolitical/regulatory signals, cross-validate findings against a persistent **Hybrid GraphRAG** knowledge base, self-challenge assumptions through multi-round adversarial debate, and score claim confidence quantitatively.
 
 ### Core Architecture Pillars
-1. **Multi-Agent Specialization:** Specialized agents (**Recon**, **Financial**, and **Geopolitical**) with domain-tailored tools (DuckDuckGo, SEC Edgar, yfinance live market quotes, GDELT, RSS).
-2. **Adversarial Self-Validation:** A dedicated **Devil's Advocate** agent that decomposes claims, searches for contradicting empirical evidence (stockpiles, recycling, alternative routing, diplomatic waivers), and enforces revisions.
-3. **Multi-Horizon Predictive Forecasting:** A specialized **Synthesis Engine** that generates 3 probability-weighted scenarios (*Baseline*, *Escalation*, *Mitigation*), a 30/90/180-day timeline horizon impact progression, and actionable strategic countermeasures.
-4. **Dual-Mode LLM Engine:** Native integration with Google Gemini 1.5 Pro (reasoning & synthesis) and Gemini 1.5 Flash (high-throughput agents) via Vertex AI / `GEMINI_API_KEY`, backed by an intelligent local semantic intelligence fallback for 100% offline demo resilience.
-5. **Hybrid GraphRAG:** Fused retrieval combining vector semantic similarity (**ChromaDB**) with multi-hop relational knowledge graph traversal (**Neo4j**).
-6. **Confidence Quantification Engine:** Algorithmic trust scoring based on supporting evidence, source credibility tiers (Tiers 1–3), and challenge survival rates.
-7. **Defense-Grade War Room UI:** Tactical command center dashboard with live execution telemetry, interactive Knowledge Graph visualizer, evidence citation drawer, and one-click dossier exports.
+1. **Zero-Mock Live Pipeline:** All intelligence claims, briefings, confidence scores, system status counters, and Knowledge Graphs are generated from live LLM reasoning, live web/market/policy retrieval, and persistent databases—with no stub agents or mock demo fallbacks.
+2. **Multi-Agent Specialization:** Parallel **Reconnaissance**, **Financial**, and **Geopolitical** operatives orchestrated via **LangGraph**, combining live retrieval (`ddgs`, Wikipedia, `yfinance`, GDELT/RSS) with local ChromaDB + GraphRAG context and subject-token filtering.
+3. **Adversarial Self-Validation:** A dedicated **Devil's Advocate** operative inspects primary claims for counter-evidence, entity conflation, or missing caveats, triggering targeted operative revisions (`challenge_review`) across configurable debate rounds.
+4. **Comprehensive Strategic Dossier Synthesis:** The **Synthesis Engine** produces:
+   - Executive Summary & Key Findings
+   - **Risk-Based Impact Assessment** (severity, likelihood, impact drivers, and analysis across key risk dimensions)
+   - **Market, Financial & Organizational Impact** (revenue/margin outlook, competitive landscape, workforce & operations shift, and opportunity vectors)
+   - **Probability-Weighted Scenario Matrix** & **30 / 90 / 180-Day Timeline Horizons**
+   - **Actionable Next Steps (`action_roadmap`)** & strategic recommendations with one-click Markdown export
+5. **Resilient Multi-Pool Gemini Routing (`google.genai`):** Prioritizes high-quota `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite-preview` for fast operative passes and `gemini-3.5-flash` / `gemini-3-flash-preview` (with `flash-lite` / `gemma-4-31b-it` failover and separate daily vs transient `429`/`503` cooldowns) for Devil's Advocate and Synthesis.
+6. **Hybrid GraphRAG & Unified Knowledge Graph:** Combines persistent **ChromaDB** vector embeddings with **Neo4j** (when Docker/Bolt is running) or **SQLite Graph Store** (`backend/data/aegis.db`) + spaCy NER + causal LLM graph extraction (`Organization`, `Technology`, `Market`, `Risk`, `Policy`, `Action`, `Country` nodes with semantic directional edges). Both the Sidebar and Results views synchronize on `/api/graph/subgraph` with a mission/corpus selector.
+7. **Persistent SQLite Store & Token Auth (`local_db.py`):** Provides local salted-SHA256 authentication, session bearer tokens, query/briefing persistence, system config persistence, and optional remote Supabase synchronization when configured and reachable.
+8. **Confidence Quantification Engine:** Computes normalized `0–100` integer metrics (`global_score`, `evidence_richness`, `consensus_score`, `challenge_survival_rate`) from live claims and debate revisions.
 
 ---
 
-## 2. Complete Tech Stack
+## 2. Architecture & Tech Stack
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                     USER'S BROWSER                              │
-│   React 19 + TypeScript + Vite + Tailwind CSS + Lucide Icons    │
-│   ┌──────────┐ ┌──────────────┐ ┌───────────────────────────┐  │
-│   │ Command  │ │ LangGraph    │ │ Strategic Dossier +       │  │
-│   │ Deck UI  │ │ Telemetry    │ │ Predictive Scenario Matrix│  │
-│   └────┬─────┘ └──────▲───────┘ └────────────▲──────────────┘  │
-│        │ REST          │ WebSocket            │ REST             │
-└────────┼───────────────┼─────────────────────┼──────────────────┘
-         │               │                      │
-┌────────▼───────────────┼──────────────────────┼──────────────────┐
-│              FASTAPI BACKEND (Python 3.10+)                      │
-│                                                                  │
-│  ┌────────────────────────────────────────────────────────────┐  │
-│  │  LangGraph Multi-Agent Orchestrator                        │  │
-│  │  ┌─────────┐ ┌──────────┐ ┌─────────────┐                │  │
-│  │  │  Recon  │ │Financial │ │Geopolitical │  ← Parallel     │  │
-│  │  │ (Flash) │ │ (Flash)  │ │  (Flash)    │    Dispatch     │  │
-│  │  └────┬────┘ └────┬─────┘ └──────┬──────┘                │  │
-│  │       └───────────┬───────────────┘                        │  │
-│  │          ┌────────▼─────────┐                              │  │
-│  │          │Devil's Advocate  │ ← Gemini 1.5 Pro            │  │
-│  │          │(Adversarial Loop)│   (Counter-evidence audit)   │  │
-│  │          └────────┬─────────┘                              │  │
-│  │          ┌────────▼─────────┐                              │  │
-│  │          │Synthesis Engine  │ ← Gemini 1.5 Pro            │  │
-│  │          │& Outcome Predictor                              │  │
-│  │          └────────┬─────────┘                              │  │
-│  │          ┌────────▼─────────┐                              │  │
-│  │          │Confidence Engine │                              │  │
-│  │          └──────────────────┘                              │  │
-│  └────────────────────────────────────────────────────────────┘  │
-│                                                                  │
-│  ┌──────────┐  ┌──────────┐  ┌───────────┐  ┌───────────────┐  │
-│  │ ChromaDB │  │  Neo4j   │  │ Supabase  │  │ Live Feeds:   │  │
-│  │(embedded)│  │ (Docker) │  │(PostgreSQL│  │DuckDuckGo     │  │
-│  │Vector DB │  │ Graph DB │  │  + Auth)  │  │yfinance live  │  │
-│  └──────────┘  └──────────┘  └───────────┘  │GDELT, BIS     │  │
-│                                              └───────────────┘  │
-└──────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                             USER BROWSER                                │
+│   React 19 + TypeScript + Vite + Tailwind CSS v4 + shadcn/ui            │
+│   ┌───────────────┐ ┌──────────────────┐ ┌───────────────────────────┐  │
+│   │ Operation     │ │ Live Telemetry   │ │ Strategic Dossier (Risk,  │  │
+│   │ Center (/app) │ │ & LangGraph DAG  │ │ Market, Roadmap, Scenarios│  │
+│   └──────┬────────┘ └────────▲─────────┘ │ + Unified Knowledge Graph)│  │
+│          │ REST (Auth/Query) │ WebSocket └─────────────▲─────────────┘  │
+└──────────┼───────────────────┼─────────────────────────┼────────────────┘
+           │                   │                         │ REST
+┌──────────▼───────────────────┼─────────────────────────▼────────────────┐
+│                      FASTAPI BACKEND (Python 3.10+)                     │
+│                                                                         │
+│  ┌───────────────────────────────────────────────────────────────────┐  │
+│  │  LangGraph Multi-Agent StateGraph                                 │  │
+│  │  ┌──────────────┐ ┌───────────────┐ ┌───────────────────┐         │  │
+│  │  │    Recon     │ │   Financial   │ │   Geopolitical    │ ← Async │  │
+│  │  │ (flash-lite) │ │ (flash-lite)  │ │   (flash-lite)    │         │  │
+│  │  └──────┬───────┘ └───────┬───────┘ └─────────┬─────────┘         │  │
+│  │         └─────────────────┼───────────────────┘                   │  │
+│  │                  ┌────────▼────────┐                              │  │
+│  │                  │ Devil's Advocate│ ← gemini-3.5-flash pool      │  │
+│  │                  │ & Claim Revision│   (Adversarial challenge)    │  │
+│  │                  └────────┬────────┘                              │  │
+│  │                  ┌────────▼────────┐                              │  │
+│  │                  │ Synthesis Engine│ ← Dossier, Risk, Market,     │  │
+│  │                  │ & Graph Extract │   Roadmap & Causal Graph     │  │
+│  │                  └────────┬────────┘                              │  │
+│  │                  ┌────────▼────────┐                              │  │
+│  │                  │ Confidence      │                              │  │
+│  │                  │ Engine          │                              │  │
+│  │                  └─────────────────┘                              │  │
+│  └───────────────────────────────────────────────────────────────────┘  │
+│                                                                         │
+│  ┌────────────────┐  ┌──────────────────┐  ┌─────────────────────────┐  │
+│  │ ChromaDB       │  │ SQLite (Primary) │  │ Live Feeds & Tools      │  │
+│  │ Persistent     │  │ Auth + Missions  │  │ ddgs Web Search, Wiki,  │  │
+│  │ Vector Store   │  │ + Graph Store    │  │ yfinance, GDELT/RSS     │  │
+│  └────────────────┘  │ (+ Optional      │  └─────────────────────────┘  │
+│                      │  Neo4j/Supabase) │                               │
+│                      └──────────────────┘                               │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons, Radix UI.
-- **Backend API:** FastAPI, Uvicorn, WebSockets, Python 3.10+.
-- **Multi-Agent Orchestration:** LangGraph state machine, asyncio concurrent dispatch.
-- **AI Models:** Google Gemini 1.5 Flash (operatives) & Gemini 1.5 Pro (synthesis & DA) via Vertex AI / Google Generative AI.
-- **Vector Database:** ChromaDB (embedded persistent vector storage).
-- **Knowledge Graph:** Neo4j Community Edition (Dockerized) + spaCy NER.
-- **Application DB & Auth:** Supabase (PostgreSQL with Row-Level Security).
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Radix UI / shadcn/ui, Lucide Icons, React Router v7.
+- **Backend API:** FastAPI, Uvicorn, Pydantic v2, native WebSockets, Python 3.10+.
+- **Multi-Agent Orchestration:** LangGraph `StateGraph`, `asyncio` parallel dispatch.
+- **AI Models:** Google Gemini (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite-preview`, `gemini-3.5-flash`, `gemini-3-flash-preview`, `gemma-4-31b-it` fallback) via `google-genai`.
+- **Vector Store:** Persistent embedded ChromaDB (`backend/chroma_db`).
+- **Knowledge Graph:** Persistent SQLite Graph Store (`backend/data/aegis.db`) + optional Neo4j Community Edition (`bolt://localhost:7687`) + spaCy NER + causal LLM extraction.
+- **Application DB & Auth:** Persistent SQLite (`local_db.py`) for user registration/login, session tokens, query history, briefings, and runtime swarm config, with optional remote Supabase sync.
 
 ---
 
-## 3. Step-by-Step Execution Guide (All Components)
+## 3. Quick Start & Running Locally
 
 ### Prerequisites
-- **Python 3.10** or higher
-- **Node.js 20** or higher
-- **Docker Desktop** (optional, for live Neo4j)
-
----
+- **Python 3.10+** (with project virtualenv at `backend\.venv` on Windows)
+- **Node.js 20+** and **npm**
+- **Docker Desktop** *(optional — only needed if enabling live Neo4j alongside SQLite)*
 
 ### Step 1: Clone & Configure Environment Variables
-```bash
+```powershell
 git clone https://github.com/ShlokNoval/AEGIS.git
 cd AEGIS
 ```
 
-Configure your environment in `backend/.env` (or copy `.env.example`):
+Create `backend/.env`:
 ```env
-# Google Cloud (Vertex AI & Gemini API)
-# Paste your Gemini API key or Vertex AI Key below:
+# Required for live Gemini intelligence synthesis
 GEMINI_API_KEY=your_gemini_api_key_here
-GOOGLE_CLOUD_PROJECT=annadaauth1
-GOOGLE_APPLICATION_CREDENTIALS=./gcp-key.json
 
-# Neo4j Graph Database
+# Optional: Live Neo4j container (Docker)
 NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
-NEO4J_PASSWORD=AEGIS-FINALYEAR2027
+NEO4J_PASSWORD=your_neo4j_password
 
-# Supabase PostgreSQL (Persistence)
-SUPABASE_URL=https://jujtzfezchuiewebfjme.supabase.co
+# Optional: Remote Supabase PostgreSQL sync (SQLite works automatically if omitted)
+SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_SERVICE_KEY=your_supabase_service_key
 SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
-> **Note:** If `GEMINI_API_KEY` is not provided, AEGIS automatically activates its internal analytical semantic intelligence engine, allowing the entire system to run 100% offline with zero errors.
-
----
-
-### Step 2: (Optional) Launch Neo4j Graph Database
-If you have Docker Desktop installed and want live Cypher query support:
-```bash
-docker-compose up -d neo4j
+### Step 2: Ingest Domain Dossiers into ChromaDB & Graph Store *(First-time setup)*
+```powershell
+backend\.venv\Scripts\python.exe backend/scripts/ingest_corpus.py --docs-dir data/documents --collection general_docs
 ```
-*If Docker is not running, AEGIS automatically serves the embedded 164-entity corpus graph without throwing any errors.*
 
----
+### Step 3: Run AEGIS
 
-### Step 3: Launch the FastAPI Backend
-Open **Terminal 1**:
-```bash
+**Option A — Unified PowerShell / Batch Launchers (Windows):**
+```powershell
+.\start.ps1
+```
+*(Or use `start.bat` / `start_aegis.bat` from Command Prompt.)*
+
+**Option B — Two Separate Terminals:**
+
+*Terminal 1 (FastAPI Backend — Port `8000`):*
+```powershell
 cd backend
-# Windows:
-python -m venv .venv
-.venv\Scripts\activate
-# Linux/macOS:
-# source .venv/bin/activate
-
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-- **Backend Health Check:** `http://localhost:8000/health`
-- **Interactive Swagger Docs:** `http://localhost:8000/docs`
+- **Health Check:** `http://localhost:8000/health`
+- **API Docs (Swagger):** `http://localhost:8000/docs`
 
----
-
-### Step 4: Launch the React War Room UI
-Open **Terminal 2**:
-```bash
+*Terminal 2 (React Frontend — Port `5173`):*
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
-- Open your browser to `http://localhost:5173` to access the War Room command center.
+- Open `http://localhost:5173`, register or sign in, and deploy missions from `/app`.
 
 ---
 
 ## 4. Automated Testing & Verification
 
-Run the comprehensive automated test suites to verify system integrity before demonstrations:
+### Backend Pytest Suite
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v
+```
+Covers:
+- `test_confidence_engine_scoring`
+- `test_global_confidence_metrics`
+- `test_local_db_auth_and_persistence`
+- `test_workflow_execution`
 
-### Run Pytest Engine Test Suite
-```bash
-python -m pytest backend/tests/ -v
-```
-**Expected Output:**
-```
-backend/tests/test_engine.py::test_confidence_engine_scoring PASSED      [ 33%]
-backend/tests/test_engine.py::test_global_confidence_metrics PASSED      [ 66%]
-backend/tests/test_engine.py::test_workflow_execution PASSED             [100%]
-======================== 3 passed in 7.86s ========================
+### Additional Pipeline Verification Scripts
+```powershell
+# Run end-to-end LangGraph workflow on a single test query
+backend\.venv\Scripts\python.exe backend/test_workflow.py
+
+# Run 4 multi-domain intelligence scenarios
+backend\.venv\Scripts\python.exe backend/test_scenarios.py
+
+# Verify Hybrid GraphRAG retrieval
+backend\.venv\Scripts\python.exe backend/test_graphrag.py
 ```
 
-### Run End-to-End Multi-Scenario Validation
-```bash
-python backend/test_scenarios.py
-```
-Validates all 4 primary intelligence scenarios, printing 3 predictive outcome scenarios for each.
-
-### Run Frontend Production Build & Linting
-```bash
+### Frontend Typecheck, Lint & Production Build
+```powershell
 cd frontend
-npm run build
+npx tsc --noEmit
 npm run lint
+npm run build
 ```
-Verifies zero TypeScript, CSS, or bundle errors.
 
 ---
 
-## 5. Final System Audit & Polish (Pre-Submission)
+## 5. API Endpoints & Frontend Routes
 
-Prior to final submission, AEGIS underwent a rigorous end-to-end audit to ensure flawless execution and eliminate any mock or placeholder behavior in the War Room UI. Key final optimizations include:
-1. **Confidence Normalization Pipeline:** Upgraded the Confidence Engine to export deterministic 0-100 integer scores dynamically derived from actual agent-assigned `trust_score`s (instead of tiered estimates), with a robust frontend normalizer (`asPct`) that gracefully handles legacy cache structures.
-2. **Reconnaissance Encoding Integrity:** Handled Windows-1252/mojibake Unicode corruption in raw DuckDuckGo OSINT scrapes to ensure claims synthesized by the fallback generator remain perfectly legible.
-3. **UI/UX Data Rendering:** Eliminated double prefixing bugs (e.g., "Tier Tier 2") in the React interface and ensured the Markdown Dossier Export pipeline strictly mirrors the sanitized values.
-4. **Unified System Launcher:** Developed a singular `start_aegis.bat` orchestration script to flawlessly launch Neo4j, the FastAPI backend (with correct module paths), and the React UI synchronously.
+### Backend REST & WebSocket Endpoints
+- **Auth:** `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
+- **Health & Swarm Config:** `GET /health`, `GET /api/config`, `POST /api/config`
+- **Intelligence Execution & Results:** `POST /api/query`, `GET /api/query/{query_id}`, `WS /ws/{query_id}`, `GET /api/history`
+- **Unified Knowledge Graph:** `GET /api/graph/subgraph` *(supports `query_id`, `query`, `scope=corpus|mission`, and `hops`)*
+
+### Frontend Application Routes
+- **Public:** `/` (`Home`), `/login` (`Login`), `/signup` (`Signup`)
+- **Authenticated (`/app`):**
+  - `/app` — Operation Center (`Dashboard`)
+  - `/app/query/:id` — Live LangGraph Execution & WebSocket Telemetry (`QueryExecution`)
+  - `/app/results/:id` — Strategic Dossier, Risk/Market/Roadmap Matrices & Export (`Results`)
+  - `/app/graph` — Unified Entity & Causal Impact Knowledge Graph (`KnowledgeGraph`)
+  - `/app/history` — Threat & Mission Logs (`History`)
+  - `/app/settings` — Live Swarm Parameters & Telemetry (`AgentConfig`)
 
 ---
 
-## 5. Operational Demo Scenarios
+## 6. Operational Demo Scenarios
 
-The AEGIS Operation Center includes 4 preset high-value intelligence scenarios ready for one-click deployment:
-- **Scenario 1: Multilateral Lithography & Packaging Chokepoints** — ASML immersion DUV restrictions, Chinese sub-7nm foundry limits, and NVIDIA H20 accelerator substitution.
-- **Scenario 2: EU AI Act High-Risk Governance** — Compliance exposure for cloud hyperscalers under Regulation 2024/1689 Annex III.
-- **Scenario 3: Gallium & Germanium Dual-Use Export Bans** — Defense radar avionics supply chain impacts and secondary scrap mitigation.
-- **Scenario 4: Taiwan Strait Maritime Trade Disruption** — Container routing diversions and Lloyd's war-risk insurance premium spikes.
-- **Arbitrary Queries:** Users can also type any custom question into the input bar (e.g. *"What will happen if oil shipping through the Strait of Hormuz is disrupted?"*).
-
----
-
-## 6. Viva Presentation & PPT Guide (Role Distribution)
-
-Per `docs/TEAM_OWNERSHIP.md`, use this slide and presentation breakdown:
-
-### Shlok Noval — Lead AI Architect
-1. **LangGraph Multi-Agent State Machine:**
-   - Parallel agent dispatch via `asyncio.gather`.
-   - Typed state dictionary (`OrchestratorState`).
-   - Conditional routing (`should_continue`) controlling the debate loop.
-2. **Specialist Domain Operatives:**
-   - **Recon Agent:** Live DuckDuckGo OSINT + ChromaDB vector search.
-   - **Financial Agent:** Dynamic ticker resolution (`NVDA`, `TSM`, `ASML`, `CL=F`, `GC=F`, `LMT`, `ITA`, `SPY`) + live `yfinance` quote telemetry.
-   - **Geopolitical Agent:** Dynamic policy searches + statutory RAG.
-3. **Devil's Advocate Adversarial Loop:**
-   - Evaluates assumptions (stockpiles, scrap recycling, alternative routing, waivers).
-   - Generates targeted challenges and triggers agent re-runs (`challenge_review`).
-4. **Predictive Outcome Forecasting:**
-   - Multi-horizon scenarios: Baseline (65%), Escalation (25%), Mitigation (10%).
-   - 30-Day, 90-Day, and 180-Day strategic horizon outlooks.
-5. **Confidence Engine Mathematics:**
-   - Formula: $\text{Confidence} = \text{Base} + \alpha(\text{support} - \text{contradict}) + \beta(\text{challenge\_survived})$.
-   - Global metrics: Evidence richness, consensus score, DA survival rate.
-
-### Aditya — Lead Platform Engineer
-1. **Defense War Room React UI:**
-   - Threat HUD ticker (`DEFCON 3`), military UTC clock, swarm parameter dials.
-   - Live visual DAG pipeline progression and filterable telemetry stream.
-   - Interactive Evidence Citation Inspector drawer and one-click Markdown export.
-2. **API & Real-Time Streaming Architecture:**
-   - FastAPI REST endpoints (`/api/query`, `/api/query/{id}`, `/api/history`, `/api/graph/subgraph`).
-   - WebSocket streaming handler (`/ws/{query_id}`).
-3. **Database & Infrastructure:**
-   - Supabase PostgreSQL schema with Row-Level Security (RLS).
-   - Docker containerization (`docker-compose.yml`) for Neo4j and backend.
-   - GitHub Actions CI/CD workflows for automated linting and test runs.
+The Operation Center supports any custom strategic question as well as 4 preconfigured dossiers in `data/documents/`:
+1. **Multilateral Lithography & Packaging Chokepoints** — ASML DUV export controls, sub-7nm limits, and AI accelerator substitution.
+2. **EU AI Act High-Risk Governance** — Compliance exposure under Regulation 2024/1689 Annex III.
+3. **Gallium & Germanium Dual-Use Export Bans** — Defense AESA radar supply chains and secondary scrap mitigation.
+4. **Taiwan Strait Maritime Trade Disruption** — Container diversion routes and war-risk insurance pricing.
 
 ---
 
@@ -249,34 +216,37 @@ Per `docs/TEAM_OWNERSHIP.md`, use this slide and presentation breakdown:
 AEGIS/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/          # Recon, Financial, Geopolitical, Devil's Advocate, Synthesis
-│   │   ├── orchestrator/    # LangGraph StateGraph workflow & routing
-│   │   ├── retrieval/       # Chunking, Embeddings, ChromaDB, Neo4j Graph, Hybrid Fusion
-│   │   ├── confidence/      # Per-claim and global confidence engine
-│   │   ├── database/        # Supabase PostgreSQL client & query logging
-│   │   ├── shared/          # Pydantic schemas, constants, llm.py, WebSocket manager
-│   │   └── main.py          # FastAPI application, REST endpoints & WebSockets
+│   │   ├── agents/          # base, recon, financial, geopolitical, devil_advocate, synthesis
+│   │   ├── orchestrator/    # LangGraph StateGraph workflow & conditional debate routing
+│   │   ├── retrieval/       # Chunking, embeddings, ChromaDB, Neo4j/SQLite graph, hybrid RAG
+│   │   ├── confidence/      # Claim & global confidence scoring engine
+│   │   ├── database/        # local_db.py (SQLite persistence/auth) + supabase_client.py
+│   │   ├── shared/          # schemas, constants, multi-pool Gemini llm.py, neo4j_client, websocket_manager
+│   │   └── main.py          # FastAPI app, REST endpoints & WebSocket streaming
 │   ├── scripts/
-│   │   └── ingest_corpus.py # Production GraphRAG ingestion pipeline
+│   │   └── ingest_corpus.py # ChromaDB + Graph store ingestion pipeline
 │   ├── tests/
-│   │   └── test_engine.py   # Pytest test suite
-│   ├── test_scenarios.py    # Multi-scenario validation script
-│   └── test_workflow.py     # End-to-end workflow test
+│   │   └── test_engine.py   # Pytest test suite (4 tests)
+│   ├── test_graphrag.py
+│   ├── test_scenarios.py
+│   └── test_workflow.py
 ├── data/
-│   └── documents/           # Curated intelligence dossiers (.txt)
-├── docs/                    # Master implementation plan, decisions log, and architecture
+│   └── documents/           # Source strategic dossiers (.txt)
+├── docs/                    # Architecture review, roadmap, team ownership, PROCESS_LOG.md
 ├── frontend/
 │   ├── src/
-│   │   ├── components/      # Tactical layout, AgentCard, ConfidenceBadge, LoadingSpinner
-│   │   ├── pages/           # Dashboard, QueryExecution, Results, KnowledgeGraph, History, AgentConfig
-│   │   ├── services/        # Typed API & Supabase clients
-│   │   └── hooks/           # WebSocket real-time agent streaming hooks
+│   │   ├── components/      # Layout (Sidebar, Header), AgentCard, ConfidenceBadge, LoadingSpinner, ui/
+│   │   ├── hooks/           # useAgentStream.ts WebSocket hook
+│   │   ├── pages/           # Home, Login, Signup, Dashboard, QueryExecution, Results, KnowledgeGraph, History, AgentConfig
+│   │   ├── services/        # Typed FastAPI client & auth token storage (api.ts)
+│   │   └── App.tsx          # Public & ProtectedRoute router setup
 │   └── package.json
-├── docker-compose.yml       # Multi-service container definitions
+├── docker-compose.yml       # Optional Neo4j + containerized services
+├── start.ps1 / start.bat / start_aegis.bat
 └── README.md
 ```
 
 ---
 
 ## 8. License & Academic Citation
-Developed for final-year engineering capstone presentation. All rights reserved.
+Developed for final-year B.Tech Computer Science capstone presentation. All rights reserved.

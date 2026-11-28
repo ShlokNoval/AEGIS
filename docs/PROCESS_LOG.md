@@ -347,3 +347,24 @@ Committed (`574ec74`) and pushed to `origin/Aditya`.
 - **CI/CD tweak** — confirm `.github/workflows/ci.yml` covers the `Aditya` branch trigger pattern.
 - **README polish** — review README.md for any remaining placeholder content.
 
+---
+
+## Session 8 — 2026-11-28
+
+### Role: Shlok Noval — Final Viva Audit, Zero-Mock Removal & Knowledge Graph Overhaul
+
+### Objectives
+1. Remove all remaining mock/demo stubs (`mock_agent.py`, `demo_data.py`, `frontend/src/services/supabase.ts`, and UI bypass tokens).
+2. Add persistent SQLite application database & salted-SHA256 token authentication (`backend/app/database/local_db.py`) so auth, query logs, briefings, config, and graph state persist locally regardless of external Neo4j/Supabase availability.
+3. Resolve free-tier LLM `429 RESOURCE_EXHAUSTED` fallback gaps in `backend/app/shared/llm.py` by routing high-volume operative passes through `FAST_MODEL_POOL` (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite-preview`, `gemini-flash-lite-latest`) and reasoning/synthesis through `REASONING_MODEL_POOL` with distinct daily vs transient cooldowns.
+4. Expand `SynthesisAgent` and `Results.tsx` to include full **Risk-Based Impact Assessment**, **Market, Financial & Organizational Impact**, **30/90/180-Day Timeline Horizons**, **Scenarios**, and **Actionable Next Steps (`action_roadmap`)** in both UI cards and Markdown exports.
+5. Unify Sidebar (`/app/graph`) and Results Knowledge Graph rendering around `/api/graph/subgraph`, add causal entity/edge extraction (`extract_and_persist_query_graph`), and redesign `KnowledgeGraph.tsx` with mission/corpus selection, force-directed entity cards, directional edge badges, and a Key Impact Pathways panel.
+6. Bring `README.md` and `docs/PROCESS_LOG.md` into alignment with the final `main` / `shlok` codebase.
+
+### Verification Summary
+- `npx tsc --noEmit`, `npm run lint` (`0` errors), and `npm run build` passed in `frontend/`.
+- `backend\.venv\Scripts\python.exe -m pytest backend/tests/ -v`: `4 passed`.
+- Live end-to-end API + WebSocket check confirmed `/health`, auth register/login/me/logout, `/api/config`, WebSocket streaming, populated risk/market/timeline/roadmap dossiers, causal Knowledge Graph edges (zero `CO_OCCURS_WITH`), and Sidebar vs Results Knowledge Graph parity.
+- Synced commits (`bd33509`, `e5b26f8`) across both `origin/shlok` and `origin/main`.
+
+
